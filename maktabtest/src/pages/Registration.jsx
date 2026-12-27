@@ -1,4 +1,5 @@
 import { useState } from "react";
+
 import {
   BookOpen,
   GraduationCap,
@@ -19,6 +20,8 @@ import {
   LoaderCircle,
   ShieldCheck,
 } from "lucide-react";
+
+const API_URL = import.meta.env.VITE_API_URL;
 
 export default function Registration({ onRegister }) {
   const [form, setForm] = useState({
@@ -131,11 +134,18 @@ export default function Registration({ onRegister }) {
       return showStatus("error", "Sinfni to'g'ri tanlang.");
     }
 
+    if (!API_URL) {
+      return showStatus(
+        "error",
+        "Backend manzili topilmadi. Vercel sozlamalarini tekshiring.",
+      );
+    }
+
     setLoading(true);
 
     try {
       const response = await fetch(
-        "http://localhost:5000/api/students/register",
+        `${API_URL.replace(/\/+$/, "")}/api/students/register`,
         {
           method: "POST",
           headers: {
@@ -149,11 +159,11 @@ export default function Registration({ onRegister }) {
         },
       );
 
-      const data = await response.json();
+      const data = await response.json().catch(() => null);
 
-      if (!response.ok || !data.success || !data.student?.id) {
+      if (!response.ok || !data?.success || !data.student?.id) {
         throw new Error(
-          data.message || "Ro'yxatdan o'tishda xatolik yuz berdi.",
+          data?.message || "Ro'yxatdan o'tishda xatolik yuz berdi.",
         );
       }
 
@@ -489,7 +499,7 @@ export default function Registration({ onRegister }) {
         </section>
       </div>
 
-      {/* GRADE MODAL — FORMADAN TASHQARIDA */}
+      {/* GRADE MODAL */}
       {gradeOpen && (
         <div
           className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
