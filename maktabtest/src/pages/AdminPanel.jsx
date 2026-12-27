@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import {
   ShieldCheck,
@@ -21,11 +20,13 @@ import {
   RefreshCw,
 } from "lucide-react";
 
-const API_URL = "http://localhost:5000/api/admin";
+// BACKEND MANZILI
+const BASE_URL = import.meta.env.VITE_API_URL?.replace(/\/+$/, "");
+const API_URL = BASE_URL ? `${BASE_URL}/api/admin` : "";
 
 export default function AdminPanel() {
   const [token, setToken] = useState(
-    () => sessionStorage.getItem("adminToken") || ""
+    () => sessionStorage.getItem("adminToken") || "",
   );
 
   const [password, setPassword] = useState("");
@@ -49,6 +50,12 @@ export default function AdminPanel() {
     setLoginLoading(true);
 
     try {
+      if (!API_URL) {
+        throw new Error(
+          "Backend manzili topilmadi. VITE_API_URL sozlamasini tekshiring.",
+        );
+      }
+
       const response = await fetch(`${API_URL}/login`, {
         method: "POST",
         headers: {
@@ -57,17 +64,18 @@ export default function AdminPanel() {
         body: JSON.stringify({ password }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => null);
 
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || "Tizimga kirishda xatolik!");
+      if (!response.ok || !data?.success || !data?.token) {
+        throw new Error(data?.message || "Tizimga kirishda xatolik!");
       }
 
       sessionStorage.setItem("adminToken", data.token);
       setToken(data.token);
       setPassword("");
     } catch (error) {
-      setLoginError(error.message);
+      console.error("ADMIN LOGIN ERROR:", error);
+      setLoginError(error.message || "Server bilan bog'lanib bo'lmadi.");
     } finally {
       setLoginLoading(false);
     }
@@ -75,6 +83,12 @@ export default function AdminPanel() {
 
   // API SO'ROVI
   const adminFetch = async (url) => {
+    if (!API_URL) {
+      throw new Error(
+        "Backend manzili topilmadi. VITE_API_URL sozlamasini tekshiring.",
+      );
+    }
+
     const response = await fetch(url, {
       headers: {
         Authorization: `Bearer ${token}`,
@@ -107,6 +121,7 @@ export default function AdminPanel() {
       const data = await adminFetch(`${API_URL}/students`);
       setStudents(data.students || []);
     } catch (error) {
+      console.error("LOAD STUDENTS ERROR:", error);
       setPageError(error.message);
     } finally {
       setLoading(false);
@@ -129,6 +144,7 @@ export default function AdminPanel() {
       const data = await adminFetch(`${API_URL}/students/${id}`);
       setSelectedStudent(data.student);
     } catch (error) {
+      console.error("STUDENT DETAIL ERROR:", error);
       setDetailError(error.message);
     } finally {
       setDetailLoading(false);
@@ -153,7 +169,7 @@ export default function AdminPanel() {
   // STATISTIKA
   const totalTests = students.reduce(
     (sum, student) => sum + (student.test_results?.length || 0),
-    0
+    0,
   );
 
   const logout = () => {
@@ -162,6 +178,8 @@ export default function AdminPanel() {
     setStudents([]);
     setSelectedStudent(null);
     setSearch("");
+    setPageError("");
+    setDetailError("");
   };
 
   const formatDate = (date) => {
@@ -190,7 +208,6 @@ export default function AdminPanel() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#f3f5fa] p-5">
         <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-xl">
-
           <div className="mb-7 flex justify-center">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#202d50] text-white">
               <ShieldCheck size={34} />
@@ -212,7 +229,6 @@ export default function AdminPanel() {
           </div>
 
           <form onSubmit={handleLogin} className="mt-8 space-y-5">
-
             <div>
               <label className="mb-2 block text-sm font-semibold text-slate-700">
                 Admin paroli
@@ -265,23 +281,17 @@ export default function AdminPanel() {
   // ASOSIY PANEL
   return (
     <main className="min-h-screen bg-[#f3f5fa] text-slate-800">
-
       {/* HEADER */}
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
-
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#202d50] text-white">
               <ShieldCheck size={23} />
             </div>
 
             <div>
-              <h1 className="text-base font-bold">
-                QISHKI OLIMPIADA
-              </h1>
-              <p className="text-xs text-slate-500">
-                Administrator paneli
-              </p>
+              <h1 className="text-base font-bold">QISHKI OLIMPIADA</h1>
+              <p className="text-xs text-slate-500">Administrator paneli</p>
             </div>
           </div>
 
@@ -296,13 +306,10 @@ export default function AdminPanel() {
       </header>
 
       <div className="mx-auto max-w-7xl space-y-7 px-5 py-8">
-
         {/* SARLAVHA */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold">
-              Boshqaruv paneli
-            </h2>
+            <h2 className="text-2xl font-bold">Boshqaruv paneli</h2>
             <p className="mt-1 text-sm text-slate-500">
               Ro'yxatdan o'tgan o'quvchilar va ularning natijalari.
             </p>
@@ -313,49 +320,38 @@ export default function AdminPanel() {
             disabled={loading}
             className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-semibold shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
           >
-            <RefreshCw
-              size={17}
-              className={loading ? "animate-spin" : ""}
-            />
+            <RefreshCw size={17} className={loading ? "animate-spin" : ""} />
             Yangilash
           </button>
         </div>
 
         {/* STATISTIKA */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
             <div className="flex items-center justify-between">
-              <p className="text-sm text-slate-500">
-                Jami o'quvchilar
-              </p>
+              <p className="text-sm text-slate-500">Jami o'quvchilar</p>
               <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
                 <Users size={21} />
               </div>
             </div>
 
-            <p className="mt-4 text-3xl font-bold">
-              {students.length}
-            </p>
-            <p className="mt-1 text-xs text-slate-400">
-              Ro'yxatdan o'tganlar
-            </p>
+            <p className="mt-4 text-3xl font-bold">{students.length}</p>
+            <p className="mt-1 text-xs text-slate-400">Ro'yxatdan o'tganlar</p>
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
             <div className="flex items-center justify-between">
-              <p className="text-sm text-slate-500">
-                Test topshirganlar
-              </p>
+              <p className="text-sm text-slate-500">Test topshirganlar</p>
               <div className="rounded-xl bg-green-50 p-3 text-green-600">
                 <CheckCircle2 size={21} />
               </div>
             </div>
 
             <p className="mt-4 text-3xl font-bold">
-              {students.filter(
-                (student) => student.test_results?.length > 0
-              ).length}
+              {
+                students.filter((student) => student.test_results?.length > 0)
+                  .length
+              }
             </p>
             <p className="mt-1 text-xs text-slate-400">
               Kamida bitta test natijasi mavjud
@@ -364,32 +360,22 @@ export default function AdminPanel() {
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
             <div className="flex items-center justify-between">
-              <p className="text-sm text-slate-500">
-                Jami test natijalari
-              </p>
+              <p className="text-sm text-slate-500">Jami test natijalari</p>
               <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
                 <Trophy size={21} />
               </div>
             </div>
 
-            <p className="mt-4 text-3xl font-bold">
-              {totalTests}
-            </p>
-            <p className="mt-1 text-xs text-slate-400">
-              Saqlangan natijalar
-            </p>
+            <p className="mt-4 text-3xl font-bold">{totalTests}</p>
+            <p className="mt-1 text-xs text-slate-400">Saqlangan natijalar</p>
           </div>
         </div>
 
         {/* O'QUVCHILAR */}
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-5">
-
             <div>
-              <h3 className="font-bold">
-                O'quvchilar ro'yxati
-              </h3>
+              <h3 className="font-bold">O'quvchilar ro'yxati</h3>
               <p className="mt-1 text-xs text-slate-500">
                 O'quvchi haqida batafsil ma'lumot olish uchun ustiga bosing.
               </p>
@@ -437,7 +423,7 @@ export default function AdminPanel() {
             </div>
           ) : (
             <>
-              {/* Kompyuter jadvali */}
+              {/* KOMPYUTER JADVALI */}
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-left">
                   <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
@@ -496,7 +482,7 @@ export default function AdminPanel() {
                 </table>
               </div>
 
-              {/* Telefon ko'rinishi */}
+              {/* TELEFON KO'RINISHI */}
               <div className="divide-y divide-slate-100 md:hidden">
                 {filteredStudents.map((student, index) => (
                   <button
@@ -543,9 +529,7 @@ export default function AdminPanel() {
       {/* O'QUVCHI BATAFSIL MA'LUMOTI */}
       {(detailLoading || selectedStudent || detailError) && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/50 p-4 sm:p-8">
-
           <div className="mx-auto my-5 max-w-4xl rounded-2xl bg-white shadow-2xl">
-
             <div className="flex items-center justify-between border-b border-slate-100 p-5">
               <div className="flex items-center gap-3">
                 <button
@@ -559,9 +543,7 @@ export default function AdminPanel() {
                 </button>
 
                 <div>
-                  <h3 className="font-bold">
-                    O'quvchi ma'lumotlari
-                  </h3>
+                  <h3 className="font-bold">O'quvchi ma'lumotlari</h3>
                   <p className="text-xs text-slate-400">
                     Batafsil ma'lumot va test natijalari
                   </p>
@@ -571,7 +553,10 @@ export default function AdminPanel() {
 
             {detailLoading ? (
               <div className="flex flex-col items-center py-20 text-slate-400">
-                <LoaderCircle size={32} className="animate-spin text-blue-600" />
+                <LoaderCircle
+                  size={32}
+                  className="animate-spin text-blue-600"
+                />
                 <p className="mt-3 text-sm">Ma'lumotlar yuklanmoqda...</p>
               </div>
             ) : detailError ? (
@@ -579,248 +564,256 @@ export default function AdminPanel() {
                 <AlertCircle size={32} className="mx-auto text-red-500" />
                 <p className="mt-3 text-sm text-red-600">{detailError}</p>
               </div>
-            ) : selectedStudent && (
-              <div className="space-y-6 p-5 sm:p-7">
-
-                {/* SHAXSIY MA'LUMOTLAR */}
-                <div className="rounded-2xl border border-slate-200 p-5">
-                  <div className="mb-5 flex items-center gap-3">
-                    <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
-                      <UserRound size={22} />
-                    </div>
-                    <div>
-                      <h4 className="font-bold">
-                        Shaxsiy ma'lumotlar
-                      </h4>
-                      <p className="text-xs text-slate-400">
-                        Ro'yxatdan o'tish ma'lumotlari
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid gap-5 sm:grid-cols-2">
-
-                    <div>
-                      <p className="text-xs text-slate-400">
-                        F.I.Sh.
-                      </p>
-                      <p className="mt-1 font-semibold">
-                        {selectedStudent.full_name}
-                      </p>
+            ) : (
+              selectedStudent && (
+                <div className="space-y-6 p-5 sm:p-7">
+                  {/* SHAXSIY MA'LUMOTLAR */}
+                  <div className="rounded-2xl border border-slate-200 p-5">
+                    <div className="mb-5 flex items-center gap-3">
+                      <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
+                        <UserRound size={22} />
+                      </div>
+                      <div>
+                        <h4 className="font-bold">Shaxsiy ma'lumotlar</h4>
+                        <p className="text-xs text-slate-400">
+                          Ro'yxatdan o'tish ma'lumotlari
+                        </p>
+                      </div>
                     </div>
 
-                    <div>
-                      <p className="text-xs text-slate-400">
-                        Sinfi
-                      </p>
-                      <p className="mt-1 font-semibold">
-                        {selectedStudent.grade}-sinf
-                      </p>
-                    </div>
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <div>
+                        <p className="text-xs text-slate-400">F.I.Sh.</p>
+                        <p className="mt-1 font-semibold">
+                          {selectedStudent.full_name}
+                        </p>
+                      </div>
 
-                    <div>
-                      <p className="text-xs text-slate-400">
-                        Telefon raqami
-                      </p>
-                      <p className="mt-1 font-semibold">
-                        {selectedStudent.phone}
-                      </p>
-                    </div>
+                      <div>
+                        <p className="text-xs text-slate-400">Sinfi</p>
+                        <p className="mt-1 font-semibold">
+                          {selectedStudent.grade}-sinf
+                        </p>
+                      </div>
 
-                    <div>
-                      <p className="text-xs text-slate-400">
-                        Ro'yxatdan o'tgan vaqti
-                      </p>
-                      <p className="mt-1 font-semibold">
-                        {formatDate(selectedStudent.created_at)}
-                      </p>
-                    </div>
+                      <div>
+                        <p className="text-xs text-slate-400">Telefon raqami</p>
+                        <p className="mt-1 font-semibold">
+                          {selectedStudent.phone}
+                        </p>
+                      </div>
 
-                    <div className="sm:col-span-2">
-                      <p className="text-xs text-slate-400">
-                        O'quvchi ID
-                      </p>
-                      <p className="mt-1 break-all font-mono text-xs text-slate-500">
-                        {selectedStudent.id}
-                      </p>
-                    </div>
-                  </div>
-                </div>
+                      <div>
+                        <p className="text-xs text-slate-400">
+                          Ro'yxatdan o'tgan vaqti
+                        </p>
+                        <p className="mt-1 font-semibold">
+                          {formatDate(selectedStudent.created_at)}
+                        </p>
+                      </div>
 
-                {/* TEST NATIJALARI */}
-                <div>
-                  <div className="mb-4 flex items-center gap-3">
-                    <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
-                      <Trophy size={22} />
-                    </div>
-                    <div>
-                      <h4 className="font-bold">
-                        Test natijalari
-                      </h4>
-                      <p className="text-xs text-slate-400">
-                        O'quvchining topshirgan testlari
-                      </p>
+                      <div className="sm:col-span-2">
+                        <p className="text-xs text-slate-400">O'quvchi ID</p>
+                        <p className="mt-1 break-all font-mono text-xs text-slate-500">
+                          {selectedStudent.id}
+                        </p>
+                      </div>
                     </div>
                   </div>
 
-                  {selectedStudent.test_results?.length > 0 ? (
-                    <div className="space-y-5">
-                      {selectedStudent.test_results.map((result) => (
-                        <div
-                          key={result.id}
-                          className="overflow-hidden rounded-2xl border border-slate-200"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4">
-                            <div>
-                              <p className="font-bold">
-                                {result.subjects?.name || "Fan"}
-                              </p>
-                              <p className="mt-1 text-xs text-slate-400">
-                                {formatDate(result.created_at)}
-                              </p>
-                            </div>
+                  {/* TEST NATIJALARI */}
+                  <div>
+                    <div className="mb-4 flex items-center gap-3">
+                      <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
+                        <Trophy size={22} />
+                      </div>
+                      <div>
+                        <h4 className="font-bold">Test natijalari</h4>
+                        <p className="text-xs text-slate-400">
+                          O'quvchining topshirgan testlari
+                        </p>
+                      </div>
+                    </div>
 
-                            <span className="rounded-lg bg-blue-100 px-3 py-1.5 text-xs font-bold text-blue-700">
-                              {result.correct_answers}/{result.total_questions}
-                            </span>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">
-
-                            <div className="rounded-xl bg-green-50 p-3">
-                              <CheckCircle2 size={18} className="text-green-600" />
-                              <p className="mt-2 text-xl font-bold text-green-700">
-                                {result.correct_answers}
-                              </p>
-                              <p className="text-xs text-green-700">
-                                To'g'ri
-                              </p>
-                            </div>
-
-                            <div className="rounded-xl bg-red-50 p-3">
-                              <XCircle size={18} className="text-red-600" />
-                              <p className="mt-2 text-xl font-bold text-red-700">
-                                {result.wrong_answers}
-                              </p>
-                              <p className="text-xs text-red-700">
-                                Noto'g'ri
-                              </p>
-                            </div>
-
-                            <div className="rounded-xl bg-slate-100 p-3">
-                              <MinusCircle size={18} className="text-slate-600" />
-                              <p className="mt-2 text-xl font-bold text-slate-700">
-                                {result.unanswered}
-                              </p>
-                              <p className="text-xs text-slate-600">
-                                Javobsiz
-                              </p>
-                            </div>
-
-                            <div className="rounded-xl bg-blue-50 p-3">
-                              <Clock size={18} className="text-blue-600" />
-                              <p className="mt-2 text-sm font-bold text-blue-700">
-                                {formatDuration(result.duration_seconds)}
-                              </p>
-                              <p className="text-xs text-blue-700">
-                                Sarflangan vaqt
-                              </p>
-                            </div>
-                          </div>
-
-                          {/* SAVOLLAR VA JAVOBLAR */}
-                          {result.test_answers?.length > 0 && (
-                            <details className="border-t border-slate-100">
-                              <summary className="cursor-pointer px-4 py-4 text-sm font-semibold text-blue-700 hover:bg-slate-50">
-                                Savollar va javoblarni ko'rish ({result.test_answers.length})
-                              </summary>
-
-                              <div className="space-y-4 p-4">
-                                {result.test_answers
-                                  .sort((a, b) => a.question_number - b.question_number)
-                                  .map((answer) => (
-                                    <div
-                                      key={answer.id}
-                                      className="rounded-xl border border-slate-200 p-4"
-                                    >
-                                      <div className="flex items-start justify-between gap-3">
-                                        <p className="text-sm font-semibold">
-                                          {answer.question_number}. {answer.question_text}
-                                        </p>
-
-                                        {answer.is_correct ? (
-                                          <CheckCircle2
-                                            size={19}
-                                            className="shrink-0 text-green-600"
-                                          />
-                                        ) : (
-                                          <XCircle
-                                            size={19}
-                                            className="shrink-0 text-red-500"
-                                          />
-                                        )}
-                                      </div>
-
-                                      <div className="mt-3 space-y-2">
-                                        {answer.options?.map((option, index) => {
-                                          const isCorrect =
-                                            index === answer.correct_answer;
-
-                                          const isSelected =
-                                            index === answer.selected_answer;
-
-                                          return (
-                                            <div
-                                              key={index}
-                                              className={`rounded-lg border p-3 text-xs ${
-                                                isCorrect
-                                                  ? "border-green-200 bg-green-50 text-green-800"
-                                                  : isSelected
-                                                    ? "border-red-200 bg-red-50 text-red-700"
-                                                    : "border-slate-100 bg-slate-50 text-slate-600"
-                                              }`}
-                                            >
-                                              <span className="font-bold">
-                                                {String.fromCharCode(65 + index)}.
-                                              </span>{" "}
-                                              {option}
-
-                                              {isCorrect && " — To'g'ri javob"}
-                                              {isSelected && !isCorrect && " — O'quvchi javobi"}
-                                            </div>
-                                          );
-                                        })}
-
-                                        {answer.selected_answer === null && (
-                                          <p className="text-xs text-slate-400">
-                                            O'quvchi bu savolga javob bermagan.
-                                          </p>
-                                        )}
-                                      </div>
-                                    </div>
-                                  ))}
+                    {selectedStudent.test_results?.length > 0 ? (
+                      <div className="space-y-5">
+                        {selectedStudent.test_results.map((result) => (
+                          <div
+                            key={result.id}
+                            className="overflow-hidden rounded-2xl border border-slate-200"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4">
+                              <div>
+                                <p className="font-bold">
+                                  {result.subjects?.name || "Fan"}
+                                </p>
+                                <p className="mt-1 text-xs text-slate-400">
+                                  {formatDate(result.created_at)}
+                                </p>
                               </div>
-                            </details>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center">
-                      <BookOpen
-                        size={30}
-                        className="mx-auto text-slate-300"
-                      />
-                      <p className="mt-3 font-semibold text-slate-600">
-                        Hozircha test topshirilmagan.
-                      </p>
-                      <p className="mt-1 text-xs text-slate-400">
-                        Test natijasi saqlangach shu yerda ko'rinadi.
-                      </p>
-                    </div>
-                  )}
+
+                              <span className="rounded-lg bg-blue-100 px-3 py-1.5 text-xs font-bold text-blue-700">
+                                {result.correct_answers}/
+                                {result.total_questions}
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">
+                              <div className="rounded-xl bg-green-50 p-3">
+                                <CheckCircle2
+                                  size={18}
+                                  className="text-green-600"
+                                />
+                                <p className="mt-2 text-xl font-bold text-green-700">
+                                  {result.correct_answers}
+                                </p>
+                                <p className="text-xs text-green-700">
+                                  To'g'ri
+                                </p>
+                              </div>
+
+                              <div className="rounded-xl bg-red-50 p-3">
+                                <XCircle size={18} className="text-red-600" />
+                                <p className="mt-2 text-xl font-bold text-red-700">
+                                  {result.wrong_answers}
+                                </p>
+                                <p className="text-xs text-red-700">
+                                  Noto'g'ri
+                                </p>
+                              </div>
+
+                              <div className="rounded-xl bg-slate-100 p-3">
+                                <MinusCircle
+                                  size={18}
+                                  className="text-slate-600"
+                                />
+                                <p className="mt-2 text-xl font-bold text-slate-700">
+                                  {result.unanswered}
+                                </p>
+                                <p className="text-xs text-slate-600">
+                                  Javobsiz
+                                </p>
+                              </div>
+
+                              <div className="rounded-xl bg-blue-50 p-3">
+                                <Clock size={18} className="text-blue-600" />
+                                <p className="mt-2 text-sm font-bold text-blue-700">
+                                  {formatDuration(result.duration_seconds)}
+                                </p>
+                                <p className="text-xs text-blue-700">
+                                  Sarflangan vaqt
+                                </p>
+                              </div>
+                            </div>
+
+                            {/* SAVOLLAR VA JAVOBLAR */}
+                            {result.test_answers?.length > 0 && (
+                              <details className="border-t border-slate-100">
+                                <summary className="cursor-pointer px-4 py-4 text-sm font-semibold text-blue-700 hover:bg-slate-50">
+                                  Savollar va javoblarni ko'rish (
+                                  {result.test_answers.length})
+                                </summary>
+
+                                <div className="space-y-4 p-4">
+                                  {[...result.test_answers]
+                                    .sort(
+                                      (a, b) =>
+                                        a.question_number - b.question_number,
+                                    )
+                                    .map((answer) => (
+                                      <div
+                                        key={answer.id}
+                                        className="rounded-xl border border-slate-200 p-4"
+                                      >
+                                        <div className="flex items-start justify-between gap-3">
+                                          <p className="text-sm font-semibold">
+                                            {answer.question_number}.{" "}
+                                            {answer.question_text}
+                                          </p>
+
+                                          {answer.is_correct ? (
+                                            <CheckCircle2
+                                              size={19}
+                                              className="shrink-0 text-green-600"
+                                            />
+                                          ) : (
+                                            <XCircle
+                                              size={19}
+                                              className="shrink-0 text-red-500"
+                                            />
+                                          )}
+                                        </div>
+
+                                        <div className="mt-3 space-y-2">
+                                          {answer.options?.map(
+                                            (option, index) => {
+                                              const isCorrect =
+                                                index === answer.correct_answer;
+
+                                              const isSelected =
+                                                index ===
+                                                answer.selected_answer;
+
+                                              return (
+                                                <div
+                                                  key={index}
+                                                  className={`rounded-lg border p-3 text-xs ${
+                                                    isCorrect
+                                                      ? "border-green-200 bg-green-50 text-green-800"
+                                                      : isSelected
+                                                        ? "border-red-200 bg-red-50 text-red-700"
+                                                        : "border-slate-100 bg-slate-50 text-slate-600"
+                                                  }`}
+                                                >
+                                                  <span className="font-bold">
+                                                    {String.fromCharCode(
+                                                      65 + index,
+                                                    )}
+                                                    .
+                                                  </span>{" "}
+                                                  {option}
+                                                  {isCorrect &&
+                                                    " — To'g'ri javob"}
+                                                  {isSelected &&
+                                                    !isCorrect &&
+                                                    " — O'quvchi javobi"}
+                                                </div>
+                                              );
+                                            },
+                                          )}
+
+                                          {answer.selected_answer === null && (
+                                            <p className="text-xs text-slate-400">
+                                              O'quvchi bu savolga javob
+                                              bermagan.
+                                            </p>
+                                          )}
+                                        </div>
+                                      </div>
+                                    ))}
+                                </div>
+                              </details>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+                        <BookOpen
+                          size={30}
+                          className="mx-auto text-slate-300"
+                        />
+                        <p className="mt-3 font-semibold text-slate-600">
+                          Hozircha test topshirilmagan.
+                        </p>
+                        <p className="mt-1 text-xs text-slate-400">
+                          Test natijasi saqlangach shu yerda ko'rinadi.
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )
             )}
           </div>
         </div>
