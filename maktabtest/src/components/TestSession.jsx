@@ -1,4 +1,3 @@
-
 import { useState, useEffect, useCallback, useRef } from "react";
 
 import {
@@ -17,6 +16,8 @@ import Timer from "./Timer";
 import QuestionCard from "./QuestionCard";
 
 export default function TestSession({ student, questions }) {
+  const API_URL = import.meta.env.VITE_API_URL;
+
   const [started, setStarted] = useState(false);
   const [current, setCurrent] = useState(0);
   const [answers, setAnswers] = useState({});
@@ -32,7 +33,6 @@ export default function TestSession({ student, questions }) {
   const startTime = useRef(null);
   const finishLock = useRef(false);
 
-  // Natijani backendga yuborish
   const sendResult = async (durationSeconds) => {
     if (!student?.id) {
       throw new Error("O'quvchi ID raqami topilmadi!");
@@ -42,8 +42,12 @@ export default function TestSession({ student, questions }) {
       throw new Error("Test savollari noto'g'ri!");
     }
 
+    if (!API_URL) {
+      throw new Error("Backend manzili topilmadi! VITE_API_URL ni tekshiring.");
+    }
+
     const answerArray = questions.map((_, index) =>
-      answers[index] !== undefined ? answers[index] : null
+      answers[index] !== undefined ? answers[index] : null,
     );
 
     const safeQuestions = questions.map((question) => ({
@@ -53,7 +57,7 @@ export default function TestSession({ student, questions }) {
     }));
 
     const response = await fetch(
-      "http://localhost:5000/api/results/submit",
+      `${API_URL.replace(/\/+$/, "")}/api/results/submit`,
       {
         method: "POST",
         headers: {
@@ -65,21 +69,18 @@ export default function TestSession({ student, questions }) {
           questions: safeQuestions,
           duration_seconds: durationSeconds,
         }),
-      }
+      },
     );
 
     const data = await response.json().catch(() => null);
 
     if (!response.ok || !data?.success) {
-      throw new Error(
-        data?.message || "Natijani saqlashda xatolik yuz berdi!"
-      );
+      throw new Error(data?.message || "Natijani saqlashda xatolik yuz berdi!");
     }
 
     return data;
   };
 
-  // Testni yakunlash va natijani yuborish
   const finishTest = useCallback(async () => {
     if (finishLock.current || !started || sent) return;
 
@@ -88,10 +89,7 @@ export default function TestSession({ student, questions }) {
     const elapsedSeconds = startTime.current
       ? Math.min(
           1800,
-          Math.max(
-            0,
-            Math.floor((Date.now() - startTime.current) / 1000)
-          )
+          Math.max(0, Math.floor((Date.now() - startTime.current) / 1000)),
         )
       : 0;
 
@@ -106,18 +104,14 @@ export default function TestSession({ student, questions }) {
     } catch (error) {
       console.error("RESULT SUBMISSION ERROR:", error);
 
-      setSendError(
-        error.message || "Natijani yuborishda xatolik yuz berdi!"
-      );
+      setSendError(error.message || "Natijani yuborishda xatolik yuz berdi!");
 
-      // Qayta yuborishga ruxsat
       finishLock.current = false;
     } finally {
       setSending(false);
     }
   }, [started, sent, student, answers, questions]);
 
-  // Taymer
   useEffect(() => {
     if (!started || finished) return;
 
@@ -135,14 +129,12 @@ export default function TestSession({ student, questions }) {
     return () => clearInterval(interval);
   }, [started, finished]);
 
-  // Vaqt tugashi
   useEffect(() => {
     if (started && seconds === 0 && !finished) {
       finishTest();
     }
   }, [started, seconds, finished, finishTest]);
 
-  // Javob tanlash
   const selectAnswer = (answerIndex) => {
     if (finished || sending) return;
 
@@ -152,21 +144,18 @@ export default function TestSession({ student, questions }) {
     }));
   };
 
-  // Keyingi savol
   const nextQuestion = () => {
     if (current < questions.length - 1) {
       setCurrent((previous) => previous + 1);
     }
   };
 
-  // Oldingi savol
   const previousQuestion = () => {
     if (current > 0) {
       setCurrent((previous) => previous - 1);
     }
   };
 
-  // Testni boshlash
   const handleStart = () => {
     if (!Array.isArray(questions) || questions.length !== 20) {
       setSendError("Test savollari to'g'ri yuklanmagan!");
@@ -178,32 +167,20 @@ export default function TestSession({ student, questions }) {
     setStarted(true);
   };
 
-  // Test boshlanishidan oldingi ekran
   if (!started) {
-    return (
-      <TestIntro
-        student={student}
-        onStart={handleStart}
-      />
-    );
+    return <TestIntro student={student} onStart={handleStart} />;
   }
 
-  // Test yakunlangan ekran
   if (finished) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#f1f3f9] p-5">
         <div className="w-full max-w-lg rounded-3xl bg-white p-8 text-center shadow-xl">
-
           <div
             className={`mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full ${
               sent ? "bg-green-50 text-green-600" : "bg-blue-50 text-blue-600"
             }`}
           >
-            {sent ? (
-              <CheckCircle size={38} />
-            ) : (
-              <Send size={36} />
-            )}
+            {sent ? <CheckCircle size={38} /> : <Send size={36} />}
           </div>
 
           <h1 className="text-2xl font-bold text-slate-800">
@@ -211,8 +188,8 @@ export default function TestSession({ student, questions }) {
           </h1>
 
           <p className="mt-3 text-sm text-slate-500">
-            {student?.firstName} {student?.lastName},
-            ishtirokingiz uchun rahmat.
+            {student?.firstName} {student?.lastName}, ishtirokingiz uchun
+            rahmat.
           </p>
 
           <div className="my-7 rounded-2xl bg-blue-50 p-6">
@@ -249,9 +226,7 @@ export default function TestSession({ student, questions }) {
                 Yuborishda xatolik!
               </div>
 
-              <p className="mt-2 text-xs">
-                {sendError}
-              </p>
+              <p className="mt-2 text-xs">{sendError}</p>
 
               <p className="mt-2 text-xs">
                 Natijani qayta yuborishingiz mumkin.
@@ -267,7 +242,6 @@ export default function TestSession({ student, questions }) {
               </button>
             </div>
           )}
-
         </div>
       </main>
     );
@@ -278,9 +252,7 @@ export default function TestSession({ student, questions }) {
 
   return (
     <main className="min-h-screen bg-[#f1f3f9] p-4 sm:p-7">
-
       <div className="mx-auto max-w-5xl space-y-6">
-
         <TestHeader
           student={student}
           currentQuestion={current + 1}
@@ -288,10 +260,7 @@ export default function TestSession({ student, questions }) {
         />
 
         <div className="grid gap-4 md:grid-cols-[1fr_220px]">
-
-          {/* Asosiy test qismi */}
           <div className="space-y-5">
-
             <QuestionCard
               question={question}
               questionNumber={current + 1}
@@ -299,9 +268,7 @@ export default function TestSession({ student, questions }) {
               onSelect={selectAnswer}
             />
 
-            {/* Navigatsiya */}
             <div className="flex items-center justify-between gap-3">
-
               <button
                 type="button"
                 onClick={previousQuestion}
@@ -331,21 +298,13 @@ export default function TestSession({ student, questions }) {
                   <ChevronRight size={18} />
                 </button>
               )}
-
             </div>
           </div>
 
-          {/* Yon panel */}
           <aside className="space-y-4">
+            <Timer seconds={seconds} onTimeUp={finishTest} />
 
-            <Timer
-              seconds={seconds}
-              onTimeUp={finishTest}
-            />
-
-            {/* Savollar holati */}
             <div className="rounded-2xl bg-white p-5 shadow-sm">
-
               <h3 className="mb-4 text-sm font-bold text-slate-800">
                 Savollar holati
               </h3>
@@ -370,9 +329,7 @@ export default function TestSession({ student, questions }) {
               </div>
 
               <div className="mt-5 border-t border-slate-100 pt-4">
-                <p className="text-xs text-slate-500">
-                  Javob berilgan:
-                </p>
+                <p className="text-xs text-slate-500">Javob berilgan:</p>
 
                 <p className="mt-1 text-xl font-bold text-slate-800">
                   {answeredCount}/{questions.length}
@@ -383,29 +340,21 @@ export default function TestSession({ student, questions }) {
         </div>
       </div>
 
-      {/* Testni yakunlash tasdig'i */}
       {showConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-5">
-
           <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
-
-            <AlertCircle
-              size={36}
-              className="mb-4 text-amber-500"
-            />
+            <AlertCircle size={36} className="mb-4 text-amber-500" />
 
             <h2 className="text-lg font-bold text-slate-800">
               Testni yakunlaysizmi?
             </h2>
 
             <p className="mt-2 text-sm leading-6 text-slate-500">
-              {answeredCount} ta savolga javob berdingiz.
-              Javobsiz savollar:{" "}
+              {answeredCount} ta savolga javob berdingiz. Javobsiz savollar:{" "}
               {questions.length - answeredCount} ta.
             </p>
 
             <div className="mt-6 flex gap-3">
-
               <button
                 type="button"
                 onClick={() => setShowConfirm(false)}
@@ -422,12 +371,10 @@ export default function TestSession({ student, questions }) {
               >
                 Yakunlash
               </button>
-
             </div>
           </div>
         </div>
       )}
-
     </main>
   );
 }
