@@ -1,21 +1,10 @@
-
-import { useEffect, useRef } from "react";
 import { Clock, AlertTriangle } from "lucide-react";
 
-export default function Timer({ seconds, onTimeUp }) {
-  const called = useRef(false);
-
-  useEffect(() => {
-    if (seconds <= 0 && !called.current) {
-      called.current = true;
-      onTimeUp();
-    }
-  }, [seconds, onTimeUp]);
-
-  const minutes = Math.floor(seconds / 60);
-  const remainingSeconds = seconds % 60;
-
-  const isWarning = seconds <= 300;
+export default function Timer({ seconds }) {
+  const safeSeconds = Math.max(0, seconds);
+  const minutes = Math.floor(safeSeconds / 60);
+  const remainingSeconds = safeSeconds % 60;
+  const isWarning = safeSeconds <= 300;
 
   return (
     <div
@@ -25,11 +14,7 @@ export default function Timer({ seconds, onTimeUp }) {
           : "border-blue-100 bg-blue-50 text-[#5868bd]"
       }`}
     >
-      {isWarning ? (
-        <AlertTriangle size={23} />
-      ) : (
-        <Clock size={23} />
-      )}
+      {isWarning ? <AlertTriangle size={23} /> : <Clock size={23} />}
 
       <div>
         <p className="text-[10px] font-semibold tracking-widest">
