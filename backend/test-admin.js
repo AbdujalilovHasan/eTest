@@ -1,7 +1,6 @@
 
 async function testAdmin() {
   try {
-    // 1. Admin login
     const loginResponse = await fetch(
       "http://localhost:5000/api/admin/login",
       {
@@ -10,7 +9,7 @@ async function testAdmin() {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          password: "552026"
+          password: "552027"
         })
       }
     );

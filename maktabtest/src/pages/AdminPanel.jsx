@@ -5,9 +5,6 @@ import {
   Search,
   LogOut,
   UserRound,
-  Phone,
-  GraduationCap,
-  CalendarDays,
   Clock,
   CheckCircle2,
   XCircle,
@@ -18,11 +15,58 @@ import {
   Trophy,
   BookOpen,
   RefreshCw,
+  Delete,
+  LockKeyhole,
 } from "lucide-react";
 
-// BACKEND MANZILI
 const BASE_URL = import.meta.env.VITE_API_URL?.replace(/\/+$/, "");
 const API_URL = BASE_URL ? `${BASE_URL}/api/admin` : "";
+
+const PIN_LENGTH = 6;
+
+function MathText({ text }) {
+  if (!text) return null;
+
+  const parts = String(text).split(
+    /(\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g,
+  );
+
+  return (
+    <>
+      {parts.map((part, index) => {
+        try {
+          if (part.startsWith("\\[") && part.endsWith("\\]")) {
+            return (
+              <div key={index} className="my-3 overflow-x-auto">
+                <BlockMath math={part.slice(2, -2)} />
+              </div>
+            );
+          }
+
+          if (part.startsWith("$$") && part.endsWith("$$")) {
+            return (
+              <div key={index} className="my-3 overflow-x-auto">
+                <BlockMath math={part.slice(2, -2)} />
+              </div>
+            );
+          }
+
+          if (part.startsWith("\\(") && part.endsWith("\\)")) {
+            return <InlineMath math={part.slice(2, -2)} />;
+          }
+
+          if (part.startsWith("$") && part.endsWith("$")) {
+            return <InlineMath math={part.slice(1, -1)} />;
+          }
+
+          return <span key={index}>{part}</span>;
+        } catch {
+          return <span key={index}>{part}</span>;
+        }
+      })}
+    </>
+  );
+}
 
 export default function AdminPanel() {
   const [token, setToken] = useState(
@@ -42,9 +86,34 @@ export default function AdminPanel() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
 
-  // ADMIN LOGIN
+  const addDigit = (digit) => {
+    if (loginLoading || password.length >= PIN_LENGTH) return;
+
+    setPassword((prev) => prev + digit);
+    setLoginError("");
+  };
+
+  const deleteDigit = () => {
+    if (loginLoading) return;
+
+    setPassword((prev) => prev.slice(0, -1));
+    setLoginError("");
+  };
+
+  const clearPin = () => {
+    if (loginLoading) return;
+
+    setPassword("");
+    setLoginError("");
+  };
+
   const handleLogin = async (e) => {
     e.preventDefault();
+
+    if (password.length !== PIN_LENGTH) {
+      setLoginError("6 xonali PIN-kodni to'liq kiriting!");
+      return;
+    }
 
     setLoginError("");
     setLoginLoading(true);
@@ -75,18 +144,18 @@ export default function AdminPanel() {
       setPassword("");
     } catch (error) {
       console.error("ADMIN LOGIN ERROR:", error);
+
       setLoginError(error.message || "Server bilan bog'lanib bo'lmadi.");
+
+      setPassword("");
     } finally {
       setLoginLoading(false);
     }
   };
 
-  // API SO'ROVI
   const adminFetch = async (url) => {
     if (!API_URL) {
-      throw new Error(
-        "Backend manzili topilmadi. VITE_API_URL sozlamasini tekshiring.",
-      );
+      throw new Error("Backend manzili topilmadi!");
     }
 
     const response = await fetch(url, {
@@ -110,7 +179,6 @@ export default function AdminPanel() {
     return data;
   };
 
-  // BARCHA O'QUVCHILAR
   const loadStudents = async () => {
     if (!token) return;
 
@@ -134,7 +202,6 @@ export default function AdminPanel() {
     }
   }, [token]);
 
-  // O'QUVCHI BATAFSIL MA'LUMOTI
   const openStudent = async (id) => {
     setSelectedStudent(null);
     setDetailError("");
@@ -151,7 +218,6 @@ export default function AdminPanel() {
     }
   };
 
-  // QIDIRUV
   const filteredStudents = useMemo(() => {
     const value = search.trim().toLowerCase();
 
@@ -166,7 +232,6 @@ export default function AdminPanel() {
     });
   }, [students, search]);
 
-  // STATISTIKA
   const totalTests = students.reduce(
     (sum, student) => sum + (student.test_results?.length || 0),
     0,
@@ -175,6 +240,7 @@ export default function AdminPanel() {
   const logout = () => {
     sessionStorage.removeItem("adminToken");
     setToken("");
+    setPassword("");
     setStudents([]);
     setSelectedStudent(null);
     setSearch("");
@@ -203,101 +269,190 @@ export default function AdminPanel() {
     return `${minutes} daqiqa ${remainingSeconds} soniya`;
   };
 
-  // LOGIN EKRANI
   if (!token) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#f3f5fa] p-5">
-        <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-xl">
-          <div className="mb-7 flex justify-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#202d50] text-white">
-              <ShieldCheck size={34} />
+      <main className="flex min-h-screen items-center justify-center bg-[#f5f7fb] px-4 py-8">
+        <div className="w-full max-w-[420px] overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_20px_70px_rgba(15,23,42,0.09)]">
+          <div className="px-7 pb-5 pt-8 text-center sm:px-9">
+            <div className="mx-auto flex h-[68px] w-[68px] items-center justify-center rounded-2xl bg-[#172b50] text-white shadow-lg shadow-blue-900/15">
+              <ShieldCheck size={34} strokeWidth={1.8} />
             </div>
-          </div>
 
-          <div className="text-center">
-            <p className="text-xs font-bold uppercase tracking-[3px] text-blue-600">
+            <p className="mt-6 text-[11px] font-bold uppercase tracking-[3px] text-blue-600">
               QISHKI OLIMPIADA
             </p>
 
-            <h1 className="mt-3 text-2xl font-bold text-slate-800">
+            <h1 className="mt-2 text-[27px] font-bold tracking-tight text-slate-900">
               Admin panel
             </h1>
 
-            <p className="mt-2 text-sm text-slate-500">
-              Boshqaruv tizimiga kirish uchun parolni kiriting.
+            <p className="mx-auto mt-2 max-w-[270px] text-sm leading-6 text-slate-500">
+              Boshqaruv tizimiga kirish uchun maxfiy PIN-kodni kiriting.
             </p>
           </div>
 
-          <form onSubmit={handleLogin} className="mt-8 space-y-5">
-            <div>
+          <form onSubmit={handleLogin} className="px-7 pb-8 sm:px-9">
+            <div className="hidden md:block">
               <label className="mb-2 block text-sm font-semibold text-slate-700">
-                Admin paroli
+                Admin PIN-kodi
               </label>
 
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Parolni kiriting"
-                required
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
-              />
+              <div className="relative">
+                <LockKeyhole
+                  size={19}
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={password}
+                  onChange={(e) => {
+                    const value = e.target.value
+                      .replace(/\D/g, "")
+                      .slice(0, PIN_LENGTH);
+
+                    setPassword(value);
+                    setLoginError("");
+                  }}
+                  placeholder="6 xonali PIN-kodni kiriting"
+                  disabled={loginLoading}
+                  className="h-[54px] w-full rounded-xl border border-slate-200 bg-slate-50 pl-12 pr-4 text-base font-semibold tracking-[5px] text-slate-800 outline-none transition placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
+                />
+              </div>
+
+              <p className="mt-2 text-xs text-slate-400">
+                PIN-kodni kompyuter klaviaturasi orqali kiriting.
+              </p>
+            </div>
+
+            <div className="md:hidden">
+              <div className="mb-6 text-center">
+                <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  PIN-KOD
+                </p>
+
+                <div className="flex justify-center gap-3">
+                  {Array.from({ length: PIN_LENGTH }).map((_, index) => (
+                    <div
+                      key={index}
+                      className={`flex h-12 w-11 items-center justify-center rounded-xl border transition-all duration-200 ${
+                        password.length > index
+                          ? "border-blue-500 bg-blue-50"
+                          : "border-slate-200 bg-slate-50"
+                      }`}
+                    >
+                      {password.length > index && (
+                        <div className="h-3 w-3 rounded-full bg-blue-600" />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mx-auto grid max-w-[290px] grid-cols-3 gap-3">
+                {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((digit) => (
+                  <button
+                    key={digit}
+                    type="button"
+                    onClick={() => addDigit(digit)}
+                    disabled={loginLoading || password.length >= PIN_LENGTH}
+                    className="flex h-[58px] items-center justify-center rounded-2xl border border-slate-200 bg-white text-xl font-semibold text-slate-800 shadow-sm transition hover:border-blue-400 hover:bg-blue-50 active:scale-95 disabled:opacity-40"
+                  >
+                    {digit}
+                  </button>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={clearPin}
+                  disabled={loginLoading || password.length === 0}
+                  className="flex h-[58px] items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-[10px] font-bold tracking-wide text-slate-500 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                >
+                  TOZALASH
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => addDigit("0")}
+                  disabled={loginLoading || password.length >= PIN_LENGTH}
+                  className="flex h-[58px] items-center justify-center rounded-2xl border border-slate-200 bg-white text-xl font-semibold text-slate-800 shadow-sm transition hover:border-blue-400 hover:bg-blue-50 active:scale-95 disabled:opacity-40"
+                >
+                  0
+                </button>
+
+                <button
+                  type="button"
+                  onClick={deleteDigit}
+                  disabled={loginLoading || password.length === 0}
+                  className="flex h-[58px] items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                >
+                  <Delete size={22} />
+                </button>
+              </div>
             </div>
 
             {loginError && (
-              <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-600">
-                <AlertCircle size={18} />
-                {loginError}
+              <div className="mt-5 flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 p-3.5 text-sm text-red-600">
+                <AlertCircle size={18} className="mt-0.5 shrink-0" />
+                <span>{loginError}</span>
               </div>
             )}
 
             <button
               type="submit"
-              disabled={loginLoading}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#202d50] py-3.5 text-sm font-semibold text-white transition hover:bg-[#2c3d68] disabled:opacity-60"
+              disabled={loginLoading || password.length !== PIN_LENGTH}
+              className="mt-7 flex h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-[#172b50] text-sm font-bold text-white shadow-lg shadow-blue-900/10 transition hover:bg-[#223c6c] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
             >
               {loginLoading ? (
                 <>
-                  <LoaderCircle size={18} className="animate-spin" />
+                  <LoaderCircle size={19} className="animate-spin" />
                   Tekshirilmoqda...
                 </>
               ) : (
                 <>
-                  <ShieldCheck size={18} />
-                  Tizimga kirish
+                  <ShieldCheck size={19} />
+                  TIZIMGA KIRISH
                 </>
               )}
             </button>
           </form>
 
-          <p className="mt-7 text-center text-xs text-slate-400">
-            QISHKI OLIMPIADA · Boshqaruv tizimi
-          </p>
+          <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-4 text-center">
+            <p className="text-[10px] font-semibold tracking-[1.5px] text-slate-400">
+              QISHKI OLIMPIADA
+            </p>
+            <p className="mt-1 text-[11px] text-slate-400">
+              Administrator boshqaruv tizimi
+            </p>
+          </div>
         </div>
       </main>
     );
   }
 
-  // ASOSIY PANEL
   return (
-    <main className="min-h-screen bg-[#f3f5fa] text-slate-800">
-      {/* HEADER */}
+    <main className="min-h-screen bg-[#f5f7fb] text-slate-800">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#202d50] text-white">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#172b50] text-white">
               <ShieldCheck size={23} />
             </div>
 
             <div>
-              <h1 className="text-base font-bold">QISHKI OLIMPIADA</h1>
+              <h1 className="text-base font-bold text-slate-900">
+                QISHKI OLIMPIADA
+              </h1>
+
               <p className="text-xs text-slate-500">Administrator paneli</p>
             </div>
           </div>
 
           <button
             onClick={logout}
-            className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-red-50 hover:text-red-600"
+            className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
           >
             <LogOut size={17} />
             Chiqish
@@ -306,10 +461,12 @@ export default function AdminPanel() {
       </header>
 
       <div className="mx-auto max-w-7xl space-y-7 px-5 py-8">
-        {/* SARLAVHA */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold">Boshqaruv paneli</h2>
+            <h2 className="text-2xl font-bold text-slate-900">
+              Boshqaruv paneli
+            </h2>
+
             <p className="mt-1 text-sm text-slate-500">
               Ro'yxatdan o'tgan o'quvchilar va ularning natijalari.
             </p>
@@ -318,66 +475,75 @@ export default function AdminPanel() {
           <button
             onClick={loadStudents}
             disabled={loading}
-            className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-semibold shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
           >
             <RefreshCw size={17} className={loading ? "animate-spin" : ""} />
             Yangilash
           </button>
         </div>
 
-        {/* STATISTIKA */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <p className="text-sm text-slate-500">Jami o'quvchilar</p>
+
               <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
                 <Users size={21} />
               </div>
             </div>
 
-            <p className="mt-4 text-3xl font-bold">{students.length}</p>
+            <p className="mt-4 text-3xl font-bold text-slate-900">
+              {students.length}
+            </p>
+
             <p className="mt-1 text-xs text-slate-400">Ro'yxatdan o'tganlar</p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <p className="text-sm text-slate-500">Test topshirganlar</p>
+
               <div className="rounded-xl bg-green-50 p-3 text-green-600">
                 <CheckCircle2 size={21} />
               </div>
             </div>
 
-            <p className="mt-4 text-3xl font-bold">
+            <p className="mt-4 text-3xl font-bold text-slate-900">
               {
                 students.filter((student) => student.test_results?.length > 0)
                   .length
               }
             </p>
+
             <p className="mt-1 text-xs text-slate-400">
               Kamida bitta test natijasi mavjud
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <p className="text-sm text-slate-500">Jami test natijalari</p>
+
               <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
                 <Trophy size={21} />
               </div>
             </div>
 
-            <p className="mt-4 text-3xl font-bold">{totalTests}</p>
+            <p className="mt-4 text-3xl font-bold text-slate-900">
+              {totalTests}
+            </p>
+
             <p className="mt-1 text-xs text-slate-400">Saqlangan natijalar</p>
           </div>
         </div>
 
-        {/* O'QUVCHILAR */}
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-5">
             <div>
-              <h3 className="font-bold">O'quvchilar ro'yxati</h3>
+              <h3 className="font-bold text-slate-900">O'quvchilar ro'yxati</h3>
+
               <p className="mt-1 text-xs text-slate-500">
-                O'quvchi haqida batafsil ma'lumot olish uchun ustiga bosing.
+                Batafsil ma'lumot olish uchun o'quvchini tanlang.
               </p>
             </div>
 
@@ -407,23 +573,25 @@ export default function AdminPanel() {
           {loading ? (
             <div className="flex flex-col items-center justify-center py-20 text-slate-400">
               <LoaderCircle size={30} className="animate-spin text-blue-600" />
+
               <p className="mt-3 text-sm">Ma'lumotlar yuklanmoqda...</p>
             </div>
           ) : filteredStudents.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 text-center">
               <Users size={35} className="text-slate-300" />
+
               <p className="mt-4 font-semibold text-slate-600">
                 {students.length === 0
                   ? "Hozircha o'quvchilar mavjud emas."
                   : "Qidiruv bo'yicha ma'lumot topilmadi."}
               </p>
+
               <p className="mt-1 text-sm text-slate-400">
                 Ro'yxatdan o'tgan o'quvchilar shu yerda ko'rinadi.
               </p>
             </div>
           ) : (
             <>
-              {/* KOMPYUTER JADVALI */}
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-left">
                   <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
@@ -482,7 +650,6 @@ export default function AdminPanel() {
                 </table>
               </div>
 
-              {/* TELEFON KO'RINISHI */}
               <div className="divide-y divide-slate-100 md:hidden">
                 {filteredStudents.map((student, index) => (
                   <button
@@ -499,9 +666,11 @@ export default function AdminPanel() {
                         <p className="truncate text-sm font-semibold">
                           {index + 1}. {student.full_name}
                         </p>
+
                         <p className="mt-1 text-xs text-slate-500">
                           {student.grade}-sinf · {student.phone}
                         </p>
+
                         <p className="mt-1 text-xs text-slate-400">
                           Testlar: {student.test_results?.length || 0}
                         </p>
@@ -526,7 +695,6 @@ export default function AdminPanel() {
         </section>
       </div>
 
-      {/* O'QUVCHI BATAFSIL MA'LUMOTI */}
       {(detailLoading || selectedStudent || detailError) && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/50 p-4 sm:p-8">
           <div className="mx-auto my-5 max-w-4xl rounded-2xl bg-white shadow-2xl">
@@ -544,6 +712,7 @@ export default function AdminPanel() {
 
                 <div>
                   <h3 className="font-bold">O'quvchi ma'lumotlari</h3>
+
                   <p className="text-xs text-slate-400">
                     Batafsil ma'lumot va test natijalari
                   </p>
@@ -557,24 +726,27 @@ export default function AdminPanel() {
                   size={32}
                   className="animate-spin text-blue-600"
                 />
+
                 <p className="mt-3 text-sm">Ma'lumotlar yuklanmoqda...</p>
               </div>
             ) : detailError ? (
               <div className="p-8 text-center">
                 <AlertCircle size={32} className="mx-auto text-red-500" />
+
                 <p className="mt-3 text-sm text-red-600">{detailError}</p>
               </div>
             ) : (
               selectedStudent && (
                 <div className="space-y-6 p-5 sm:p-7">
-                  {/* SHAXSIY MA'LUMOTLAR */}
                   <div className="rounded-2xl border border-slate-200 p-5">
                     <div className="mb-5 flex items-center gap-3">
                       <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
                         <UserRound size={22} />
                       </div>
+
                       <div>
                         <h4 className="font-bold">Shaxsiy ma'lumotlar</h4>
+
                         <p className="text-xs text-slate-400">
                           Ro'yxatdan o'tish ma'lumotlari
                         </p>
@@ -621,14 +793,15 @@ export default function AdminPanel() {
                     </div>
                   </div>
 
-                  {/* TEST NATIJALARI */}
                   <div>
                     <div className="mb-4 flex items-center gap-3">
                       <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
                         <Trophy size={22} />
                       </div>
+
                       <div>
                         <h4 className="font-bold">Test natijalari</h4>
+
                         <p className="text-xs text-slate-400">
                           O'quvchining topshirgan testlari
                         </p>
@@ -647,6 +820,7 @@ export default function AdminPanel() {
                                 <p className="font-bold">
                                   {result.subjects?.name || "Fan"}
                                 </p>
+
                                 <p className="mt-1 text-xs text-slate-400">
                                   {formatDate(result.created_at)}
                                 </p>
@@ -664,9 +838,11 @@ export default function AdminPanel() {
                                   size={18}
                                   className="text-green-600"
                                 />
+
                                 <p className="mt-2 text-xl font-bold text-green-700">
                                   {result.correct_answers}
                                 </p>
+
                                 <p className="text-xs text-green-700">
                                   To'g'ri
                                 </p>
@@ -674,9 +850,11 @@ export default function AdminPanel() {
 
                               <div className="rounded-xl bg-red-50 p-3">
                                 <XCircle size={18} className="text-red-600" />
+
                                 <p className="mt-2 text-xl font-bold text-red-700">
                                   {result.wrong_answers}
                                 </p>
+
                                 <p className="text-xs text-red-700">
                                   Noto'g'ri
                                 </p>
@@ -687,9 +865,11 @@ export default function AdminPanel() {
                                   size={18}
                                   className="text-slate-600"
                                 />
+
                                 <p className="mt-2 text-xl font-bold text-slate-700">
                                   {result.unanswered}
                                 </p>
+
                                 <p className="text-xs text-slate-600">
                                   Javobsiz
                                 </p>
@@ -697,16 +877,17 @@ export default function AdminPanel() {
 
                               <div className="rounded-xl bg-blue-50 p-3">
                                 <Clock size={18} className="text-blue-600" />
+
                                 <p className="mt-2 text-sm font-bold text-blue-700">
                                   {formatDuration(result.duration_seconds)}
                                 </p>
+
                                 <p className="text-xs text-blue-700">
                                   Sarflangan vaqt
                                 </p>
                               </div>
                             </div>
 
-                            {/* SAVOLLAR VA JAVOBLAR */}
                             {result.test_answers?.length > 0 && (
                               <details className="border-t border-slate-100">
                                 <summary className="cursor-pointer px-4 py-4 text-sm font-semibold text-blue-700 hover:bg-slate-50">
@@ -726,10 +907,17 @@ export default function AdminPanel() {
                                         className="rounded-xl border border-slate-200 p-4"
                                       >
                                         <div className="flex items-start justify-between gap-3">
-                                          <p className="text-sm font-semibold">
-                                            {answer.question_number}.{" "}
-                                            {answer.question_text}
-                                          </p>
+                                          <div className="min-w-0 flex-1">
+                                            <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">
+                                              {answer.question_number}-savol
+                                            </p>
+
+                                            <div className="text-sm font-semibold leading-7 text-slate-800">
+                                              <MathText
+                                                text={answer.question_text}
+                                              />
+                                            </div>
+                                          </div>
 
                                           {answer.is_correct ? (
                                             <CheckCircle2
@@ -803,9 +991,11 @@ export default function AdminPanel() {
                           size={30}
                           className="mx-auto text-slate-300"
                         />
+
                         <p className="mt-3 font-semibold text-slate-600">
                           Hozircha test topshirilmagan.
                         </p>
+
                         <p className="mt-1 text-xs text-slate-400">
                           Test natijasi saqlangach shu yerda ko'rinadi.
                         </p>
