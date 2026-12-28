@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 
 import Registration from "./pages/Registration";
@@ -7,8 +6,19 @@ import MiddleTest from "./pages/MiddleTest";
 import SeniorTest from "./pages/SeniorTest";
 import AdminPanel from "./pages/AdminPanel";
 
+const STUDENT_STORAGE_KEY = "winter_olympiad_student";
+
 function App() {
-  const [student, setStudent] = useState(null);
+  // Sahifa ochilganda avval localStorage'dan o'quvchini tiklaymiz
+  const [student, setStudent] = useState(() => {
+    try {
+      const savedStudent = localStorage.getItem(STUDENT_STORAGE_KEY);
+      return savedStudent ? JSON.parse(savedStudent) : null;
+    } catch (error) {
+      console.error("O'quvchi ma'lumotlarini tiklashda xato:", error);
+      return null;
+    }
+  });
 
   // ADMIN PANEL
   const isAdminPage = window.location.pathname === "/admin";
@@ -19,7 +29,14 @@ function App() {
 
   // RO'YXATDAN O'TISH
   const handleRegister = (studentData) => {
-    setStudent(studentData);
+    try {
+      localStorage.setItem(STUDENT_STORAGE_KEY, JSON.stringify(studentData));
+
+      setStudent(studentData);
+    } catch (error) {
+      console.error("O'quvchi ma'lumotlarini saqlashda xato:", error);
+      alert("Ma'lumotlarni saqlashda xatolik yuz berdi.");
+    }
   };
 
   // RO'YXATDAN O'TMAGAN O'QUVCHI
