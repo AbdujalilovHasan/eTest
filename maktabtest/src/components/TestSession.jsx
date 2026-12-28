@@ -18,6 +18,8 @@ import QuestionCard from "./QuestionCard";
 export default function TestSession({ student, questions }) {
   const API_URL = import.meta.env.VITE_API_URL;
 
+  const storageKey = student?.id ? `winter_olympiad_test_${student.id}` : null;
+
   const [started, setStarted] = useState(false);
   const [current, setCurrent] = useState(0);
   const [answers, setAnswers] = useState({});
@@ -30,68 +32,176 @@ export default function TestSession({ student, questions }) {
   const [sent, setSent] = useState(false);
   const [sendError, setSendError] = useState("");
 
+  const [restoring, setRestoring] = useState(true);
+
   const startTime = useRef(null);
   const finishLock = useRef(false);
 
-  const sendResult = async (durationSeconds) => {
-    if (!student?.id) {
-      throw new Error("O'quvchi ID raqami topilmadi!");
+  // ==========================================
+  // 1. TESTNI QAYTA TIKLASH
+  // ==========================================
+
+  useEffect(() => {
+    setRestoring(true);
+
+    if (!storageKey) {
+      setRestoring(false);
+      return;
     }
 
-    if (!Array.isArray(questions) || questions.length !== 20) {
-      throw new Error("Test savollari noto'g'ri!");
+    try {
+      const saved = localStorage.getItem(storageKey);
+
+      if (saved) {
+        const data = JSON.parse(saved);
+
+        if (
+          data.started === true &&
+          Number.isFinite(data.startedAt) &&
+          data.startedAt > 0
+        ) {
+          const elapsed = Math.floor((Date.now() - data.startedAt) / 1000);
+
+          const remaining = Math.max(0, 1800 - elapsed);
+
+          startTime.current = data.startedAt;
+
+          setAnswers(
+            data.answers &&
+              typeof data.answers === "object" &&
+              !Array.isArray(data.answers)
+              ? data.answers
+              : {},
+          );
+
+          setCurrent(
+            Math.min(
+              Math.max(0, Number(data.current) || 0),
+              Math.max(0, questions.length - 1),
+            ),
+          );
+
+          setSeconds(remaining);
+          setStarted(true);
+
+          setFinished(data.finished === true);
+
+          // Agar oldin yakunlangan bo'lsa,
+          // natijani qayta yuborish imkoniyati.
+          if (data.finished === true) {
+            setSendError(
+              "Natija yuborilmagan bo'lishi mumkin. Qayta yuboring.",
+            );
+          }
+        } else {
+          localStorage.removeItem(storageKey);
+        }
+      }
+    } catch (error) {
+      console.error("TEST RESTORE ERROR:", error);
     }
 
-    if (!API_URL) {
-      throw new Error("Backend manzili topilmadi! VITE_API_URL ni tekshiring.");
+    setRestoring(false);
+  }, [storageKey, questions.length]);
+
+  // ==========================================
+  // 2. TEST HOLATINI AVTOMATIK SAQLASH
+  // ==========================================
+
+  useEffect(() => {
+    if (restoring || !started || !startTime.current || !storageKey || sent) {
+      return;
     }
 
-    const answerArray = questions.map((_, index) =>
-      answers[index] !== undefined ? answers[index] : null,
-    );
+    const testData = {
+      started: true,
+      startedAt: startTime.current,
+      current,
+      answers,
+      finished,
+    };
 
-    const safeQuestions = questions.map((question) => ({
-      question: question.question,
-      options: question.options,
-      diagram: question.diagram || null,
-    }));
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(testData));
+    } catch (error) {
+      console.error("TEST SAVE ERROR:", error);
+    }
+  }, [restoring, started, current, answers, finished, sent, storageKey]);
 
-    const response = await fetch(
-      `${API_URL.replace(/\/+$/, "")}/api/results/submit`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+  // ==========================================
+  // 3. NATIJANI BACKENDGA YUBORISH
+  // ==========================================
+
+  const sendResult = useCallback(
+    async (durationSeconds) => {
+      if (!student?.id) {
+        throw new Error("O'quvchi ID raqami topilmadi!");
+      }
+
+      if (!Array.isArray(questions) || questions.length !== 20) {
+        throw new Error("Test savollari noto'g'ri!");
+      }
+
+      if (!API_URL) {
+        throw new Error(
+          "Backend manzili topilmadi! VITE_API_URL ni tekshiring.",
+        );
+      }
+
+      const answerArray = questions.map((_, index) =>
+        answers[index] !== undefined ? answers[index] : null,
+      );
+
+      const safeQuestions = questions.map((question) => ({
+        question: question.question,
+        options: question.options,
+        diagram: question.diagram || null,
+      }));
+
+      const response = await fetch(
+        `${API_URL.replace(/\/+$/, "")}/api/results/submit`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            student_id: student.id,
+            answers: answerArray,
+            questions: safeQuestions,
+            duration_seconds: durationSeconds,
+          }),
         },
-        body: JSON.stringify({
-          student_id: student.id,
-          answers: answerArray,
-          questions: safeQuestions,
-          duration_seconds: durationSeconds,
-        }),
-      },
-    );
+      );
 
-    const data = await response.json().catch(() => null);
+      const data = await response.json().catch(() => null);
 
-    if (!response.ok || !data?.success) {
-      throw new Error(data?.message || "Natijani saqlashda xatolik yuz berdi!");
-    }
+      if (!response.ok || !data?.success) {
+        throw new Error(
+          data?.message || "Natijani saqlashda xatolik yuz berdi!",
+        );
+      }
 
-    return data;
-  };
+      return data;
+    },
+    [student, questions, answers, API_URL],
+  );
+
+  // ==========================================
+  // 4. TESTNI YAKUNLASH
+  // ==========================================
 
   const finishTest = useCallback(async () => {
-    if (finishLock.current || !started || sent) return;
+    if (finishLock.current || !started || sent || !startTime.current) {
+      return;
+    }
 
     finishLock.current = true;
 
-    const elapsedSeconds = startTime.current
-      ? Math.min(
-          1800,
-          Math.max(0, Math.floor((Date.now() - startTime.current) / 1000)),
-        )
-      : 0;
+    const elapsedSeconds = Math.min(
+      1800,
+      Math.max(0, Math.floor((Date.now() - startTime.current) / 1000)),
+    );
 
     setFinished(true);
     setShowConfirm(false);
@@ -100,7 +210,14 @@ export default function TestSession({ student, questions }) {
 
     try {
       await sendResult(elapsedSeconds);
+
       setSent(true);
+
+      // Natija muvaffaqiyatli saqlangach,
+      // brauzerdagi test ma'lumotlarini o'chirish.
+      if (storageKey) {
+        localStorage.removeItem(storageKey);
+      }
     } catch (error) {
       console.error("RESULT SUBMISSION ERROR:", error);
 
@@ -110,39 +227,60 @@ export default function TestSession({ student, questions }) {
     } finally {
       setSending(false);
     }
-  }, [started, sent, student, answers, questions]);
+  }, [started, sent, sendResult, storageKey]);
+
+  // ==========================================
+  // 5. VAQTNI BOSHLANISH VAQTIDAN HISOBLASH
+  // ==========================================
 
   useEffect(() => {
-    if (!started || finished) return;
+    if (!started || finished || !startTime.current) {
+      return;
+    }
 
-    const interval = setInterval(() => {
-      setSeconds((previous) => {
-        if (previous <= 1) {
-          clearInterval(interval);
-          return 0;
-        }
+    const updateTimer = () => {
+      const elapsed = Math.floor((Date.now() - startTime.current) / 1000);
 
-        return previous - 1;
-      });
-    }, 1000);
+      const remaining = Math.max(0, 1800 - elapsed);
+
+      setSeconds(remaining);
+    };
+
+    updateTimer();
+
+    const interval = setInterval(updateTimer, 1000);
 
     return () => clearInterval(interval);
   }, [started, finished]);
 
+  // ==========================================
+  // 6. VAQT TUGASHINI TEKSHIRISH
+  // ==========================================
+
   useEffect(() => {
-    if (started && seconds === 0 && !finished) {
+    if (started && seconds <= 0 && !finished && !restoring) {
       finishTest();
     }
-  }, [started, seconds, finished, finishTest]);
+  }, [started, seconds, finished, restoring, finishTest]);
+
+  // ==========================================
+  // 7. JAVOB TANLASH
+  // ==========================================
 
   const selectAnswer = (answerIndex) => {
-    if (finished || sending) return;
+    if (finished || sending || seconds <= 0) {
+      return;
+    }
 
     setAnswers((previous) => ({
       ...previous,
       [current]: answerIndex,
     }));
   };
+
+  // ==========================================
+  // 8. SAVOLLAR ORASIDA HARAKATLANISH
+  // ==========================================
 
   const nextQuestion = () => {
     if (current < questions.length - 1) {
@@ -156,20 +294,70 @@ export default function TestSession({ student, questions }) {
     }
   };
 
+  // ==========================================
+  // 9. TESTNI BOSHLASH
+  // ==========================================
+
   const handleStart = () => {
     if (!Array.isArray(questions) || questions.length !== 20) {
       setSendError("Test savollari to'g'ri yuklanmagan!");
       return;
     }
 
+    if (!storageKey) {
+      setSendError("O'quvchi ma'lumotlari topilmadi!");
+      return;
+    }
+
     startTime.current = Date.now();
+
     setSeconds(1800);
+    setAnswers({});
+    setCurrent(0);
+
+    setFinished(false);
+    setSent(false);
+    setSending(false);
+    setSendError("");
+    setShowConfirm(false);
+
+    finishLock.current = false;
+
     setStarted(true);
   };
+
+  // ==========================================
+  // 10. SAHIFANI QAYTA YUKLAGANDA KUTISH
+  // ==========================================
+
+  if (restoring) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f1f3f9] p-5">
+        <div className="text-center">
+          <LoaderCircle
+            size={36}
+            className="mx-auto animate-spin text-blue-600"
+          />
+
+          <p className="mt-4 text-sm font-semibold text-slate-600">
+            Test holati tiklanmoqda...
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  // ==========================================
+  // 11. TEST BOSHLANMAGAN BO'LSA
+  // ==========================================
 
   if (!started) {
     return <TestIntro student={student} onStart={handleStart} />;
   }
+
+  // ==========================================
+  // 12. TEST YAKUNLANGAN BO'LSA
+  // ==========================================
 
   if (finished) {
     return (
@@ -219,7 +407,7 @@ export default function TestSession({ student, questions }) {
             </div>
           )}
 
-          {sendError && (
+          {sendError && !sent && (
             <div className="rounded-xl bg-red-50 p-4 text-sm text-red-600">
               <div className="flex items-center justify-center gap-2 font-semibold">
                 <AlertTriangle size={18} />
@@ -247,7 +435,12 @@ export default function TestSession({ student, questions }) {
     );
   }
 
+  // ==========================================
+  // 13. ASOSIY TEST INTERFEYSI
+  // ==========================================
+
   const question = questions[current];
+
   const answeredCount = Object.keys(answers).length;
 
   return (
@@ -283,7 +476,8 @@ export default function TestSession({ student, questions }) {
                 <button
                   type="button"
                   onClick={() => setShowConfirm(true)}
-                  className="flex items-center gap-2 rounded-xl bg-green-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-700"
+                  disabled={sending}
+                  className="flex items-center gap-2 rounded-xl bg-green-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-700 disabled:opacity-50"
                 >
                   Yakunlash
                   <Send size={17} />
@@ -339,6 +533,8 @@ export default function TestSession({ student, questions }) {
           </aside>
         </div>
       </div>
+
+      {/* TESTNI YAKUNLASH OYNASI */}
 
       {showConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-5">
