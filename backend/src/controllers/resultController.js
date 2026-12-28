@@ -1,6 +1,12 @@
-
 const supabase = require("../config/supabase");
 const answerKeys = require("../data/answerKeys");
+
+const ALLOWED_EVENTS = new Set([
+  "tab_hidden",
+  "tab_visible",
+  "window_blur",
+  "window_focus",
+]);
 
 const submitTest = async (req, res) => {
   try {
@@ -8,25 +14,22 @@ const submitTest = async (req, res) => {
       student_id,
       answers,
       questions,
-      duration_seconds
+      duration_seconds,
+      monitoring_events = [],
     } = req.body;
 
     // 1. Ma'lumotlarni tekshirish
-    if (
-      !student_id ||
-      !Array.isArray(answers) ||
-      !Array.isArray(questions)
-    ) {
+    if (!student_id || !Array.isArray(answers) || !Array.isArray(questions)) {
       return res.status(400).json({
         success: false,
-        message: "Test ma'lumotlari noto'g'ri!"
+        message: "Test ma'lumotlari noto'g'ri!",
       });
     }
 
     if (answers.length !== 20 || questions.length !== 20) {
       return res.status(400).json({
         success: false,
-        message: "Test 20 ta savoldan iborat bo'lishi kerak!"
+        message: "Test 20 ta savoldan iborat bo'lishi kerak!",
       });
     }
 
@@ -37,15 +40,12 @@ const submitTest = async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "Test vaqti noto'g'ri!"
+        message: "Test vaqti noto'g'ri!",
       });
     }
 
     // 2. O'quvchini bazadan olish
-    const {
-      data: student,
-      error: studentError
-    } = await supabase
+    const { data: student, error: studentError } = await supabase
       .from("students")
       .select("id, grade")
       .eq("id", student_id)
@@ -56,14 +56,14 @@ const submitTest = async (req, res) => {
 
       return res.status(500).json({
         success: false,
-        message: "O'quvchi ma'lumotlarini olishda xatolik!"
+        message: "O'quvchi ma'lumotlarini olishda xatolik!",
       });
     }
 
     if (!student) {
       return res.status(404).json({
         success: false,
-        message: "O'quvchi topilmadi!"
+        message: "O'quvchi topilmadi!",
       });
     }
 
@@ -79,7 +79,7 @@ const submitTest = async (req, res) => {
     } else {
       return res.status(400).json({
         success: false,
-        message: "O'quvchining sinfi noto'g'ri!"
+        message: "O'quvchining sinfi noto'g'ri!",
       });
     }
 
@@ -90,7 +90,7 @@ const submitTest = async (req, res) => {
 
       return res.status(500).json({
         success: false,
-        message: "Test javoblari kalitida xatolik!"
+        message: "Test javoblari kalitida xatolik!",
       });
     }
 
@@ -109,19 +109,17 @@ const submitTest = async (req, res) => {
       ) {
         return res.status(400).json({
           success: false,
-          message: `${i + 1}-savol ma'lumotlari noto'g'ri!`
+          message: `${i + 1}-savol ma'lumotlari noto'g'ri!`,
         });
       }
 
       if (
         selected !== null &&
-        (!Number.isInteger(selected) ||
-          selected < 0 ||
-          selected > 3)
+        (!Number.isInteger(selected) || selected < 0 || selected > 3)
       ) {
         return res.status(400).json({
           success: false,
-          message: `${i + 1}-savol javobi noto'g'ri!`
+          message: `${i + 1}-savol javobi noto'g'ri!`,
         });
       }
 
@@ -135,26 +133,23 @@ const submitTest = async (req, res) => {
         selected_answer: selected,
         correct_answer: correct,
         is_correct: isCorrect,
-        diagram: question.diagram || null
+        diagram: question.diagram || null,
       });
     }
 
     // 5. Natijalarni hisoblash
     const correctCount = checkedAnswers.filter(
-      (item) => item.is_correct
+      (item) => item.is_correct,
     ).length;
 
     const unansweredCount = checkedAnswers.filter(
-      (item) => item.selected_answer === null
+      (item) => item.selected_answer === null,
     ).length;
 
     const wrongCount = 20 - correctCount - unansweredCount;
 
-    // 6. Matematika fanini olish
-    const {
-      data: subject,
-      error: subjectError
-    } = await supabase
+    // 6. Matemатика fanini olish
+    const { data: subject, error: subjectError } = await supabase
       .from("subjects")
       .select("id")
       .eq("slug", "mathematics")
@@ -165,22 +160,19 @@ const submitTest = async (req, res) => {
 
       return res.status(500).json({
         success: false,
-        message: "Fan ma'lumotlarini olishda xatolik!"
+        message: "Fan ma'lumotlarini olishda xatolik!",
       });
     }
 
     if (!subject) {
       return res.status(404).json({
         success: false,
-        message: "Matematika fani topilmadi!"
+        message: "Matematika fani topilmadi!",
       });
     }
 
     // 7. Natijani bazaga saqlash
-    const {
-      data: result,
-      error: resultError
-    } = await supabase
+    const { data: result, error: resultError } = await supabase
       .from("test_results")
       .insert({
         student_id: student_id,
@@ -189,7 +181,7 @@ const submitTest = async (req, res) => {
         correct_answers: correctCount,
         wrong_answers: wrongCount,
         unanswered: unansweredCount,
-        duration_seconds: duration_seconds
+        duration_seconds: duration_seconds,
       })
       .select("id")
       .single();
@@ -200,32 +192,29 @@ const submitTest = async (req, res) => {
       if (resultError.code === "23505") {
         return res.status(409).json({
           success: false,
-          message: "Siz bu testni avval topshirgansiz!"
+          message: "Siz bu testni avval topshirgansiz!",
         });
       }
 
       return res.status(500).json({
         success: false,
-        message: "Test natijasini saqlashda xatolik!"
+        message: "Test natijasini saqlashda xatolik!",
       });
     }
 
     // 8. Savollar va javoblarni saqlash
     const answerRecords = checkedAnswers.map((item) => ({
       result_id: result.id,
-      ...item
+      ...item,
     }));
 
-    const {
-      error: answersError
-    } = await supabase
+    const { error: answersError } = await supabase
       .from("test_answers")
       .insert(answerRecords);
 
     if (answersError) {
       console.error("ANSWERS INSERT ERROR:", answersError);
 
-      // Javoblar saqlanmasa, natijani ham o'chirishga uriniladi
       const { error: deleteError } = await supabase
         .from("test_results")
         .delete()
@@ -237,11 +226,42 @@ const submitTest = async (req, res) => {
 
       return res.status(500).json({
         success: false,
-        message: "Savol javoblarini saqlashda xatolik!"
+        message: "Savol javoblarini saqlashda xatolik!",
       });
     }
 
-    // 9. Muvaffaqiyatli javob
+    // 9. Monitoring hodisalarini tekshirish va saqlash
+    if (Array.isArray(monitoring_events)) {
+      const safeEvents = monitoring_events
+        .slice(0, 100)
+        .filter((event) => {
+          return (
+            event &&
+            ALLOWED_EVENTS.has(event.type) &&
+            Number.isInteger(event.at_seconds) &&
+            event.at_seconds >= 0 &&
+            event.at_seconds <= 1800
+          );
+        })
+        .map((event) => ({
+          result_id: String(result.id),
+          student_id: String(student.id),
+          event_type: event.type,
+          at_seconds: event.at_seconds,
+        }));
+
+      if (safeEvents.length > 0) {
+        const { error: monitoringError } = await supabase
+          .from("test_monitoring_events")
+          .insert(safeEvents);
+
+        if (monitoringError) {
+          console.error("MONITORING INSERT ERROR:", monitoringError);
+        }
+      }
+    }
+
+    // 10. Muvaffaqiyatli javob
     return res.status(201).json({
       success: true,
       message: "Test muvaffaqiyatli yakunlandi!",
@@ -251,16 +271,15 @@ const submitTest = async (req, res) => {
         correct_answers: correctCount,
         wrong_answers: wrongCount,
         unanswered: unansweredCount,
-        duration_seconds: duration_seconds
-      }
+        duration_seconds: duration_seconds,
+      },
     });
-
   } catch (error) {
     console.error("SUBMIT TEST ERROR:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Serverda kutilmagan xatolik yuz berdi!"
+      message: "Serverda kutilmagan xatolik yuz berdi!",
     });
   }
 };

@@ -16,6 +16,7 @@ import Timer from "./Timer";
 import QuestionCard from "./QuestionCard";
 
 const TEST_DURATION = 1800;
+const MAX_MONITORING_EVENTS = 100;
 
 export default function TestSession({ student, questions }) {
   const API_URL = import.meta.env.VITE_API_URL;
@@ -23,6 +24,10 @@ export default function TestSession({ student, questions }) {
   const storageKey = student?.id ? `winter_olympiad_test_${student.id}` : null;
 
   const resultKey = student?.id ? `winter_olympiad_result_${student.id}` : null;
+
+  const monitoringKey = student?.id
+    ? `winter_olympiad_monitoring_${student.id}`
+    : null;
 
   const [restoring, setRestoring] = useState(true);
   const [started, setStarted] = useState(false);
@@ -42,6 +47,19 @@ export default function TestSession({ student, questions }) {
   const finishLock = useRef(false);
   const answersRef = useRef({});
   const startedAtRef = useRef(null);
+  const monitoringEventsRef = useRef([]);
+
+  // LOCAL STORAGE YORDAMCHI FUNKSIYA
+
+  const saveLocal = (key, value) => {
+    if (!key) return;
+
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (error) {
+      console.error("LOCAL STORAGE ERROR:", error);
+    }
+  };
 
   // 1. OLDINGI TESTNI TIKLASH
 
@@ -63,6 +81,22 @@ export default function TestSession({ student, questions }) {
           setStarted(true);
           setRestoring(false);
           return;
+        }
+      }
+
+      // Monitoring hodisalarini tiklash
+      if (monitoringKey) {
+        const savedEvents = localStorage.getItem(monitoringKey);
+
+        if (savedEvents) {
+          const parsedEvents = JSON.parse(savedEvents);
+
+          if (Array.isArray(parsedEvents)) {
+            monitoringEventsRef.current = parsedEvents.slice(
+              0,
+              MAX_MONITORING_EVENTS,
+            );
+          }
         }
       }
 
@@ -92,6 +126,7 @@ export default function TestSession({ student, questions }) {
 
           setStartedAt(data.startedAt);
           setAnswers(savedAnswers);
+
           setCurrent(
             Math.min(
               Math.max(0, Number(data.current) || 0),
@@ -109,7 +144,7 @@ export default function TestSession({ student, questions }) {
     }
 
     setRestoring(false);
-  }, [storageKey, resultKey, questions.length]);
+  }, [storageKey, resultKey, monitoringKey, questions.length]);
 
   // 2. TEST HOLATINI SAQLASH
 
@@ -118,19 +153,13 @@ export default function TestSession({ student, questions }) {
       return;
     }
 
-    const data = {
+    saveLocal(storageKey, {
       started: true,
       startedAt,
       current,
       answers,
       finished,
-    };
-
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(data));
-    } catch (error) {
-      console.error("SAVE ERROR:", error);
-    }
+    });
   }, [
     restoring,
     started,
@@ -142,7 +171,68 @@ export default function TestSession({ student, questions }) {
     sent,
   ]);
 
-  // 3. JAVOB TANLASH
+  // 3. MONITORING HODISALARINI QAYD ETISH
+
+  useEffect(() => {
+    if (
+      !started ||
+      finished ||
+      restoring ||
+      !monitoringKey ||
+      !startedAtRef.current
+    ) {
+      return;
+    }
+
+    const recordEvent = (type) => {
+      if (monitoringEventsRef.current.length >= MAX_MONITORING_EVENTS) {
+        return;
+      }
+
+      const event = {
+        type,
+        at_seconds: Math.min(
+          TEST_DURATION,
+          Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000)),
+        ),
+        recorded_at: new Date().toISOString(),
+      };
+
+      monitoringEventsRef.current = [...monitoringEventsRef.current, event];
+
+      saveLocal(monitoringKey, monitoringEventsRef.current);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        recordEvent("tab_hidden");
+      } else {
+        recordEvent("tab_visible");
+      }
+    };
+
+    const handleBlur = () => {
+      recordEvent("window_blur");
+    };
+
+    const handleFocus = () => {
+      recordEvent("window_focus");
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    window.addEventListener("blur", handleBlur);
+    window.addEventListener("focus", handleFocus);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+
+      window.removeEventListener("blur", handleBlur);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [started, finished, restoring, monitoringKey]);
+
+  // 4. JAVOB TANLASH
 
   const selectAnswer = (answerIndex) => {
     if (
@@ -165,24 +255,17 @@ export default function TestSession({ student, questions }) {
     setAnswers(updatedAnswers);
 
     if (storageKey && startedAtRef.current) {
-      try {
-        localStorage.setItem(
-          storageKey,
-          JSON.stringify({
-            started: true,
-            startedAt: startedAtRef.current,
-            current,
-            answers: updatedAnswers,
-            finished: false,
-          }),
-        );
-      } catch (error) {
-        console.error("ANSWER SAVE ERROR:", error);
-      }
+      saveLocal(storageKey, {
+        started: true,
+        startedAt: startedAtRef.current,
+        current,
+        answers: updatedAnswers,
+        finished: false,
+      });
     }
   };
 
-  // 4. NATIJANI YUBORISH
+  // 5. NATIJANI BACKENDGA YUBORISH
 
   const sendResult = useCallback(
     async (duration) => {
@@ -222,6 +305,9 @@ export default function TestSession({ student, questions }) {
             answers: finalAnswers,
             questions: safeQuestions,
             duration_seconds: duration,
+
+            // Monitoring hodisalari
+            monitoring_events: monitoringEventsRef.current,
           }),
         },
       );
@@ -237,7 +323,7 @@ export default function TestSession({ student, questions }) {
     [student, questions, API_URL],
   );
 
-  // 5. TESTNI YAKUNLASH
+  // 6. TESTNI YAKUNLASH
 
   const finishTest = useCallback(async () => {
     if (finishLock.current || !started || sent || !startedAtRef.current) {
@@ -256,41 +342,32 @@ export default function TestSession({ student, questions }) {
     setSending(true);
     setSendError("");
 
-    // Yakunlangan holatni darhol saqlash
-    if (storageKey) {
-      try {
-        localStorage.setItem(
-          storageKey,
-          JSON.stringify({
-            started: true,
-            startedAt: startedAtRef.current,
-            current,
-            answers: answersRef.current,
-            finished: true,
-          }),
-        );
-      } catch (error) {
-        console.error("FINISH SAVE ERROR:", error);
-      }
-    }
+    saveLocal(storageKey, {
+      started: true,
+      startedAt: startedAtRef.current,
+      current,
+      answers: answersRef.current,
+      finished: true,
+    });
 
     try {
       const data = await sendResult(elapsed);
 
       setSent(true);
 
-      if (resultKey) {
-        localStorage.setItem(
-          resultKey,
-          JSON.stringify({
-            sent: true,
-            resultId: data.result?.id || null,
-          }),
-        );
-      }
+      // Natija yuborilganini belgilash
+      saveLocal(resultKey, {
+        sent: true,
+        resultId: data.result?.id || null,
+      });
 
+      // Test ma'lumotlarini tozalash
       if (storageKey) {
         localStorage.removeItem(storageKey);
+      }
+
+      if (monitoringKey) {
+        localStorage.removeItem(monitoringKey);
       }
     } catch (error) {
       console.error("SUBMIT ERROR:", error);
@@ -301,9 +378,17 @@ export default function TestSession({ student, questions }) {
     } finally {
       setSending(false);
     }
-  }, [started, sent, current, storageKey, resultKey, sendResult]);
+  }, [
+    started,
+    sent,
+    current,
+    storageKey,
+    resultKey,
+    monitoringKey,
+    sendResult,
+  ]);
 
-  // 6. VAQTNI HISOBLASH
+  // 7. VAQTNI HISOBLASH
 
   useEffect(() => {
     if (!started || finished || !startedAt) {
@@ -325,7 +410,7 @@ export default function TestSession({ student, questions }) {
     return () => clearInterval(interval);
   }, [started, finished, startedAt]);
 
-  // 7. VAQT TUGASHI
+  // 8. VAQT TUGASHI
 
   useEffect(() => {
     if (started && seconds <= 0 && !finished && !restoring) {
@@ -333,7 +418,7 @@ export default function TestSession({ student, questions }) {
     }
   }, [started, seconds, finished, restoring, finishTest]);
 
-  // 8. TESTNI BOSHLASH
+  // 9. TESTNI BOSHLASH
 
   const handleStart = () => {
     if (!student?.id || !storageKey) {
@@ -350,6 +435,7 @@ export default function TestSession({ student, questions }) {
 
     startedAtRef.current = now;
     answersRef.current = {};
+    monitoringEventsRef.current = [];
 
     setStartedAt(now);
     setAnswers({});
@@ -364,21 +450,22 @@ export default function TestSession({ student, questions }) {
 
     finishLock.current = false;
 
-    setStarted(true);
+    saveLocal(storageKey, {
+      started: true,
+      startedAt: now,
+      current: 0,
+      answers: {},
+      finished: false,
+    });
 
-    localStorage.setItem(
-      storageKey,
-      JSON.stringify({
-        started: true,
-        startedAt: now,
-        current: 0,
-        answers: {},
-        finished: false,
-      }),
-    );
+    if (monitoringKey) {
+      localStorage.removeItem(monitoringKey);
+    }
+
+    setStarted(true);
   };
 
-  // 9. KUTISH
+  // 10. KUTISH
 
   if (restoring) {
     return (
@@ -388,6 +475,7 @@ export default function TestSession({ student, questions }) {
             size={36}
             className="mx-auto animate-spin text-blue-600"
           />
+
           <p className="mt-4 text-sm font-semibold text-slate-600">
             Test holati tiklanmoqda...
           </p>
@@ -396,7 +484,7 @@ export default function TestSession({ student, questions }) {
     );
   }
 
-  // 10. NATIJA SAQLANGAN
+  // 11. NATIJA SAQLANGAN
 
   if (sent) {
     return (
@@ -422,7 +510,7 @@ export default function TestSession({ student, questions }) {
     );
   }
 
-  // 11. TEST YAKUNLANGAN, LEKIN NATIJA YUBORILMAGAN
+  // 12. TEST YAKUNLANGAN, LEKIN NATIJA YUBORILMAGAN
 
   if (finished) {
     return (
@@ -467,15 +555,16 @@ export default function TestSession({ student, questions }) {
     );
   }
 
-  // 12. TEST BOSHLANMAGAN
+  // 13. TEST BOSHLANMAGAN
 
   if (!started) {
     return <TestIntro student={student} onStart={handleStart} />;
   }
 
-  // 13. TEST INTERFEYSI
+  // 14. TEST INTERFEYSI
 
   const question = questions[current];
+
   const answeredCount = Object.keys(answers).filter(
     (key) => answers[key] !== undefined && answers[key] !== null,
   ).length;
@@ -552,7 +641,8 @@ export default function TestSession({ student, questions }) {
                     className={`flex aspect-square items-center justify-center rounded-lg text-xs font-bold ${
                       current === index
                         ? "bg-[#5868bd] text-white"
-                        : answers[index] !== undefined
+                        : answers[index] !== undefined &&
+                            answers[index] !== null
                           ? "bg-green-100 text-green-700"
                           : "bg-slate-100 text-slate-500"
                     }`}
@@ -574,7 +664,7 @@ export default function TestSession({ student, questions }) {
         </div>
       </div>
 
-      {/* TASDIQLASH OYNASI */}
+      {/* TESTNI YAKUNLASH OYNASI */}
 
       {showConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-5">
