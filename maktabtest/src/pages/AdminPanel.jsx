@@ -1,4 +1,8 @@
+import katex from "katex";
+import "katex/dist/katex.min.css";
+
 import { useEffect, useMemo, useState } from "react";
+
 import {
   ShieldCheck,
   Users,
@@ -19,56 +23,100 @@ import {
   LockKeyhole,
 } from "lucide-react";
 
+// ==========================================
+// API SOZLAMALARI
+// ==========================================
+
 const BASE_URL = import.meta.env.VITE_API_URL?.replace(/\/+$/, "");
 const API_URL = BASE_URL ? `${BASE_URL}/api/admin` : "";
 
 const PIN_LENGTH = 6;
 
-function MathText({ text }) {
-  if (!text) return null;
+// ==========================================
+// MATEMATIK FORMULALARNI CHIQARISH
+// ==========================================
 
-  const parts = String(text).split(
-    /(\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g,
+
+function MathText({ text }) {
+  if (text === undefined || text === null || text === "") {
+    return null;
+  }
+
+  const content = String(text);
+
+  const parts = content.split(
+    /(\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g
   );
 
   return (
-    <>
+    <span className="math-text">
       {parts.map((part, index) => {
-        try {
-          if (part.startsWith("\\[") && part.endsWith("\\]")) {
-            return (
-              <div key={index} className="my-3 overflow-x-auto">
-                <BlockMath math={part.slice(2, -2)} />
-              </div>
+        const isDisplay =
+          (part.startsWith("\\[") && part.endsWith("\\]")) ||
+          (part.startsWith("$$") && part.endsWith("$$"));
+
+        const isInline =
+          (part.startsWith("\\(") && part.endsWith("\\)")) ||
+          (
+            part.startsWith("$") &&
+            part.endsWith("$") &&
+            !part.startsWith("$$")
+          );
+
+        if (isDisplay || isInline) {
+          const math = isDisplay
+            ? part.slice(2, -2)
+            : part.startsWith("\\(")
+              ? part.slice(2, -2)
+              : part.slice(1, -1);
+
+          try {
+            const html = katex.renderToString(math, {
+              throwOnError: false,
+              strict: "ignore",
+              displayMode: isDisplay,
+              output: "html",
+            });
+
+            return isDisplay ? (
+              <div
+                key={index}
+                className="my-3 w-full overflow-x-auto overflow-y-hidden py-1 text-center"
+                dangerouslySetInnerHTML={{ __html: html }}
+              />
+            ) : (
+              <span
+                key={index}
+                className="inline-block align-middle"
+                dangerouslySetInnerHTML={{ __html: html }}
+              />
             );
+          } catch (error) {
+            console.error("KaTeX error:", error);
+            return <span key={index}>{part}</span>;
           }
-
-          if (part.startsWith("$$") && part.endsWith("$$")) {
-            return (
-              <div key={index} className="my-3 overflow-x-auto">
-                <BlockMath math={part.slice(2, -2)} />
-              </div>
-            );
-          }
-
-          if (part.startsWith("\\(") && part.endsWith("\\)")) {
-            return <InlineMath math={part.slice(2, -2)} />;
-          }
-
-          if (part.startsWith("$") && part.endsWith("$")) {
-            return <InlineMath math={part.slice(1, -1)} />;
-          }
-
-          return <span key={index}>{part}</span>;
-        } catch {
-          return <span key={index}>{part}</span>;
         }
+
+        return (
+          <span key={index} className="whitespace-pre-wrap">
+            {part}
+          </span>
+        );
       })}
-    </>
+    </span>
   );
 }
 
+
+// ==========================================
+// ADMIN PANEL
+// ==========================================
+
 export default function AdminPanel() {
+  // ----------------------------------------
+  // STATE
+  // ----------------------------------------
+
   const [token, setToken] = useState(
     () => sessionStorage.getItem("adminToken") || "",
   );
@@ -85,6 +133,10 @@ export default function AdminPanel() {
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
+
+  // ----------------------------------------
+  // PIN-KOD FUNKSIYALARI
+  // ----------------------------------------
 
   const addDigit = (digit) => {
     if (loginLoading || password.length >= PIN_LENGTH) return;
@@ -106,6 +158,10 @@ export default function AdminPanel() {
     setPassword("");
     setLoginError("");
   };
+
+  // ----------------------------------------
+  // ADMIN LOGIN
+  // ----------------------------------------
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -140,6 +196,7 @@ export default function AdminPanel() {
       }
 
       sessionStorage.setItem("adminToken", data.token);
+
       setToken(data.token);
       setPassword("");
     } catch (error) {
@@ -152,6 +209,10 @@ export default function AdminPanel() {
       setLoginLoading(false);
     }
   };
+
+  // ----------------------------------------
+  // ADMIN API
+  // ----------------------------------------
 
   const adminFetch = async (url) => {
     if (!API_URL) {
@@ -169,6 +230,7 @@ export default function AdminPanel() {
     if (response.status === 401 || response.status === 403) {
       sessionStorage.removeItem("adminToken");
       setToken("");
+
       throw new Error("Sessiya tugadi. Qayta tizimga kiring!");
     }
 
@@ -179,6 +241,10 @@ export default function AdminPanel() {
     return data;
   };
 
+  // ----------------------------------------
+  // O'QUVCHILARNI YUKLASH
+  // ----------------------------------------
+
   const loadStudents = async () => {
     if (!token) return;
 
@@ -187,9 +253,11 @@ export default function AdminPanel() {
 
     try {
       const data = await adminFetch(`${API_URL}/students`);
+
       setStudents(data.students || []);
     } catch (error) {
       console.error("LOAD STUDENTS ERROR:", error);
+
       setPageError(error.message);
     } finally {
       setLoading(false);
@@ -202,6 +270,10 @@ export default function AdminPanel() {
     }
   }, [token]);
 
+  // ----------------------------------------
+  // O'QUVCHI MA'LUMOTLARINI OCHISH
+  // ----------------------------------------
+
   const openStudent = async (id) => {
     setSelectedStudent(null);
     setDetailError("");
@@ -209,14 +281,20 @@ export default function AdminPanel() {
 
     try {
       const data = await adminFetch(`${API_URL}/students/${id}`);
+
       setSelectedStudent(data.student);
     } catch (error) {
       console.error("STUDENT DETAIL ERROR:", error);
+
       setDetailError(error.message);
     } finally {
       setDetailLoading(false);
     }
   };
+
+  // ----------------------------------------
+  // QIDIRUV
+  // ----------------------------------------
 
   const filteredStudents = useMemo(() => {
     const value = search.trim().toLowerCase();
@@ -232,13 +310,26 @@ export default function AdminPanel() {
     });
   }, [students, search]);
 
+  // ----------------------------------------
+  // STATISTIKA
+  // ----------------------------------------
+
   const totalTests = students.reduce(
     (sum, student) => sum + (student.test_results?.length || 0),
     0,
   );
 
+  const completedStudents = students.filter(
+    (student) => student.test_results?.length > 0,
+  ).length;
+
+  // ----------------------------------------
+  // LOGOUT
+  // ----------------------------------------
+
   const logout = () => {
     sessionStorage.removeItem("adminToken");
+
     setToken("");
     setPassword("");
     setStudents([]);
@@ -247,6 +338,10 @@ export default function AdminPanel() {
     setPageError("");
     setDetailError("");
   };
+
+  // ----------------------------------------
+  // FORMAT FUNKSIYALARI
+  // ----------------------------------------
 
   const formatDate = (date) => {
     if (!date) return "—";
@@ -261,13 +356,19 @@ export default function AdminPanel() {
   };
 
   const formatDuration = (seconds) => {
-    if (seconds === undefined || seconds === null) return "—";
+    if (seconds === undefined || seconds === null) {
+      return "—";
+    }
 
     const minutes = Math.floor(seconds / 60);
     const remainingSeconds = seconds % 60;
 
     return `${minutes} daqiqa ${remainingSeconds} soniya`;
   };
+
+  // ==========================================
+  // LOGIN EKRANI
+  // ==========================================
 
   if (!token) {
     return (
@@ -292,6 +393,8 @@ export default function AdminPanel() {
           </div>
 
           <form onSubmit={handleLogin} className="px-7 pb-8 sm:px-9">
+            {/* KOMPYUTER UCHUN INPUT */}
+
             <div className="hidden md:block">
               <label className="mb-2 block text-sm font-semibold text-slate-700">
                 Admin PIN-kodi
@@ -327,6 +430,8 @@ export default function AdminPanel() {
               </p>
             </div>
 
+            {/* TELEFON UCHUN PIN PANEL */}
+
             <div className="md:hidden">
               <div className="mb-6 text-center">
                 <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -334,7 +439,9 @@ export default function AdminPanel() {
                 </p>
 
                 <div className="flex justify-center gap-3">
-                  {Array.from({ length: PIN_LENGTH }).map((_, index) => (
+                  {Array.from({
+                    length: PIN_LENGTH,
+                  }).map((_, index) => (
                     <div
                       key={index}
                       className={`flex h-12 w-11 items-center justify-center rounded-xl border transition-all duration-200 ${
@@ -393,12 +500,17 @@ export default function AdminPanel() {
               </div>
             </div>
 
+            {/* LOGIN XATOSI */}
+
             {loginError && (
               <div className="mt-5 flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 p-3.5 text-sm text-red-600">
                 <AlertCircle size={18} className="mt-0.5 shrink-0" />
+
                 <span>{loginError}</span>
               </div>
             )}
+
+            {/* LOGIN BUTTON */}
 
             <button
               type="submit"
@@ -423,6 +535,7 @@ export default function AdminPanel() {
             <p className="text-[10px] font-semibold tracking-[1.5px] text-slate-400">
               QISHKI OLIMPIADA
             </p>
+
             <p className="mt-1 text-[11px] text-slate-400">
               Administrator boshqaruv tizimi
             </p>
@@ -432,8 +545,14 @@ export default function AdminPanel() {
     );
   }
 
+  // ==========================================
+  // ASOSIY ADMIN PANEL
+  // ==========================================
+
   return (
     <main className="min-h-screen bg-[#f5f7fb] text-slate-800">
+      {/* HEADER */}
+
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
           <div className="flex items-center gap-3">
@@ -460,7 +579,11 @@ export default function AdminPanel() {
         </div>
       </header>
 
+      {/* DASHBOARD */}
+
       <div className="mx-auto max-w-7xl space-y-7 px-5 py-8">
+        {/* TITLE */}
+
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-2xl font-bold text-slate-900">
@@ -482,7 +605,11 @@ export default function AdminPanel() {
           </button>
         </div>
 
+        {/* STATISTIKA */}
+
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {/* JAMI O'QUVCHILAR */}
+
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <p className="text-sm text-slate-500">Jami o'quvchilar</p>
@@ -499,6 +626,8 @@ export default function AdminPanel() {
             <p className="mt-1 text-xs text-slate-400">Ro'yxatdan o'tganlar</p>
           </div>
 
+          {/* TEST TOPSHIRGANLAR */}
+
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <p className="text-sm text-slate-500">Test topshirganlar</p>
@@ -509,16 +638,15 @@ export default function AdminPanel() {
             </div>
 
             <p className="mt-4 text-3xl font-bold text-slate-900">
-              {
-                students.filter((student) => student.test_results?.length > 0)
-                  .length
-              }
+              {completedStudents}
             </p>
 
             <p className="mt-1 text-xs text-slate-400">
               Kamida bitta test natijasi mavjud
             </p>
           </div>
+
+          {/* JAMI NATIJALAR */}
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
@@ -537,7 +665,11 @@ export default function AdminPanel() {
           </div>
         </div>
 
+        {/* O'QUVCHILAR RO'YXATI */}
+
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          {/* SEARCH */}
+
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-5">
             <div>
               <h3 className="font-bold text-slate-900">O'quvchilar ro'yxati</h3>
@@ -563,12 +695,16 @@ export default function AdminPanel() {
             </div>
           </div>
 
+          {/* PAGE ERROR */}
+
           {pageError && (
             <div className="m-5 flex items-center gap-2 rounded-xl bg-red-50 p-4 text-sm text-red-600">
               <AlertCircle size={18} />
               {pageError}
             </div>
           )}
+
+          {/* LOADING */}
 
           {loading ? (
             <div className="flex flex-col items-center justify-center py-20 text-slate-400">
@@ -592,6 +728,8 @@ export default function AdminPanel() {
             </div>
           ) : (
             <>
+              {/* DESKTOP TABLE */}
+
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-left">
                   <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
@@ -602,7 +740,7 @@ export default function AdminPanel() {
                       <th className="px-5 py-4">Telefon</th>
                       <th className="px-5 py-4">Test</th>
                       <th className="px-5 py-4">Ro'yxatdan o'tgan</th>
-                      <th className="px-5 py-4"> </th>
+                      <th className="px-5 py-4"></th>
                     </tr>
                   </thead>
 
@@ -650,6 +788,8 @@ export default function AdminPanel() {
                 </table>
               </div>
 
+              {/* MOBILE LIST */}
+
               <div className="divide-y divide-slate-100 md:hidden">
                 {filteredStudents.map((student, index) => (
                   <button
@@ -695,9 +835,15 @@ export default function AdminPanel() {
         </section>
       </div>
 
+      {/* ======================================
+          O'QUVCHI DETAIL MODAL
+      ====================================== */}
+
       {(detailLoading || selectedStudent || detailError) && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/50 p-4 sm:p-8">
           <div className="mx-auto my-5 max-w-4xl rounded-2xl bg-white shadow-2xl">
+            {/* MODAL HEADER */}
+
             <div className="flex items-center justify-between border-b border-slate-100 p-5">
               <div className="flex items-center gap-3">
                 <button
@@ -720,6 +866,8 @@ export default function AdminPanel() {
               </div>
             </div>
 
+            {/* DETAIL LOADING */}
+
             {detailLoading ? (
               <div className="flex flex-col items-center py-20 text-slate-400">
                 <LoaderCircle
@@ -738,6 +886,8 @@ export default function AdminPanel() {
             ) : (
               selectedStudent && (
                 <div className="space-y-6 p-5 sm:p-7">
+                  {/* SHAXSIY MA'LUMOTLAR */}
+
                   <div className="rounded-2xl border border-slate-200 p-5">
                     <div className="mb-5 flex items-center gap-3">
                       <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
@@ -756,6 +906,7 @@ export default function AdminPanel() {
                     <div className="grid gap-5 sm:grid-cols-2">
                       <div>
                         <p className="text-xs text-slate-400">F.I.Sh.</p>
+
                         <p className="mt-1 font-semibold">
                           {selectedStudent.full_name}
                         </p>
@@ -763,6 +914,7 @@ export default function AdminPanel() {
 
                       <div>
                         <p className="text-xs text-slate-400">Sinfi</p>
+
                         <p className="mt-1 font-semibold">
                           {selectedStudent.grade}-sinf
                         </p>
@@ -770,6 +922,7 @@ export default function AdminPanel() {
 
                       <div>
                         <p className="text-xs text-slate-400">Telefon raqami</p>
+
                         <p className="mt-1 font-semibold">
                           {selectedStudent.phone}
                         </p>
@@ -779,6 +932,7 @@ export default function AdminPanel() {
                         <p className="text-xs text-slate-400">
                           Ro'yxatdan o'tgan vaqti
                         </p>
+
                         <p className="mt-1 font-semibold">
                           {formatDate(selectedStudent.created_at)}
                         </p>
@@ -786,12 +940,15 @@ export default function AdminPanel() {
 
                       <div className="sm:col-span-2">
                         <p className="text-xs text-slate-400">O'quvchi ID</p>
+
                         <p className="mt-1 break-all font-mono text-xs text-slate-500">
                           {selectedStudent.id}
                         </p>
                       </div>
                     </div>
                   </div>
+
+                  {/* TEST NATIJALARI */}
 
                   <div>
                     <div className="mb-4 flex items-center gap-3">
@@ -815,6 +972,8 @@ export default function AdminPanel() {
                             key={result.id}
                             className="overflow-hidden rounded-2xl border border-slate-200"
                           >
+                            {/* FAN VA SANA */}
+
                             <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4">
                               <div>
                                 <p className="font-bold">
@@ -831,6 +990,8 @@ export default function AdminPanel() {
                                 {result.total_questions}
                               </span>
                             </div>
+
+                            {/* NATIJALAR */}
 
                             <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">
                               <div className="rounded-xl bg-green-50 p-3">
@@ -888,6 +1049,8 @@ export default function AdminPanel() {
                               </div>
                             </div>
 
+                            {/* SAVOL VA JAVOBLAR */}
+
                             {result.test_answers?.length > 0 && (
                               <details className="border-t border-slate-100">
                                 <summary className="cursor-pointer px-4 py-4 text-sm font-semibold text-blue-700 hover:bg-slate-50">
@@ -906,13 +1069,15 @@ export default function AdminPanel() {
                                         key={answer.id}
                                         className="rounded-xl border border-slate-200 p-4"
                                       >
+                                        {/* SAVOL */}
+
                                         <div className="flex items-start justify-between gap-3">
                                           <div className="min-w-0 flex-1">
                                             <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">
                                               {answer.question_number}-savol
                                             </p>
 
-                                            <div className="text-sm font-semibold leading-7 text-slate-800">
+                                            <div className="overflow-x-auto text-sm font-semibold leading-7 text-slate-800">
                                               <MathText
                                                 text={answer.question_text}
                                               />
@@ -931,6 +1096,8 @@ export default function AdminPanel() {
                                             />
                                           )}
                                         </div>
+
+                                        {/* JAVOB VARIANTLARI */}
 
                                         <div className="mt-3 space-y-2">
                                           {answer.options?.map(
@@ -953,15 +1120,22 @@ export default function AdminPanel() {
                                                         : "border-slate-100 bg-slate-50 text-slate-600"
                                                   }`}
                                                 >
-                                                  <span className="font-bold">
+                                                  <span className="mr-1 font-bold">
                                                     {String.fromCharCode(
                                                       65 + index,
                                                     )}
                                                     .
-                                                  </span>{" "}
-                                                  {option}
+                                                  </span>
+
+                                                  {/* MUHIM: JAVOBLAR HAM LATEX ORQALI CHIQADI */}
+
+                                                  <span className="inline-block max-w-full align-middle">
+                                                    <MathText text={option} />
+                                                  </span>
+
                                                   {isCorrect &&
                                                     " — To'g'ri javob"}
+
                                                   {isSelected &&
                                                     !isCorrect &&
                                                     " — O'quvchi javobi"}
