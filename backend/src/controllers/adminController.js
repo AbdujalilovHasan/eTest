@@ -3,11 +3,13 @@ const supabase = require("../config/supabase");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 
+// ==========================================
 // ADMIN LOGIN
+// ==========================================
+
 const adminLogin = (req, res) => {
   try {
     const { password } = req.body;
-
     const adminPassword = process.env.ADMIN_PASSWORD;
 
     if (!password || !adminPassword) {
@@ -51,7 +53,10 @@ const adminLogin = (req, res) => {
   }
 };
 
+// ==========================================
 // BARCHA O'QUVCHILAR
+// ==========================================
+
 const getStudents = async (req, res) => {
   try {
     const { data, error } = await supabase
@@ -97,7 +102,10 @@ const getStudents = async (req, res) => {
   }
 };
 
+// ==========================================
 // BITTA O'QUVCHINING BATAFSIL MA'LUMOTI
+// ==========================================
+
 const getStudentDetails = async (req, res) => {
   try {
     const { id } = req.params;
@@ -207,7 +215,27 @@ const getStudentDetails = async (req, res) => {
       answers = data || [];
     }
 
-    // 5. Ma'lumotlarni birlashtirish
+    // 5. O'quvchining monitoring hodisalarini olish
+    const { data: monitoringEvents, error: monitoringError } =
+      await supabase
+        .from("test_monitoring_events")
+        .select(`
+          id,
+          result_id,
+          student_id,
+          event_type,
+          at_seconds,
+          created_at
+        `)
+        .eq("student_id", String(id))
+        .order("created_at", { ascending: false });
+
+    if (monitoringError) {
+      console.error("STUDENT MONITORING ERROR:", monitoringError);
+      throw monitoringError;
+    }
+
+    // 6. Ma'lumotlarni birlashtirish
     const detailedResults = (results || []).map((result) => ({
       ...result,
 
@@ -219,13 +247,19 @@ const getStudentDetails = async (req, res) => {
       test_answers: answers.filter(
         (answer) => answer.result_id === result.id
       ),
+
+      monitoring_events: (monitoringEvents || []).filter(
+        (event) => String(event.result_id) === String(result.id)
+      ),
     }));
 
     return res.json({
       success: true,
+
       student: {
         ...student,
         test_results: detailedResults,
+        monitoring_events: monitoringEvents || [],
       },
     });
   } catch (error) {
@@ -238,8 +272,90 @@ const getStudentDetails = async (req, res) => {
   }
 };
 
+// ==========================================
+// BARCHA MONITORING HODISALARI
+// ==========================================
+
+const getMonitoringEvents = async (req, res) => {
+  try {
+    // Oxirgi 500 ta monitoring hodisasi
+    const { data: events, error } = await supabase
+      .from("test_monitoring_events")
+      .select(`
+        id,
+        result_id,
+        student_id,
+        event_type,
+        at_seconds,
+        created_at
+      `)
+      .order("created_at", { ascending: false })
+      .limit(500);
+
+    if (error) {
+      console.error("GET MONITORING EVENTS ERROR:", error);
+      throw error;
+    }
+
+    // Takrorlanmaydigan o'quvchi ID'lari
+    const studentIds = [
+      ...new Set(
+        (events || []).map((event) => String(event.student_id))
+      ),
+    ];
+
+    let students = [];
+
+    if (studentIds.length > 0) {
+      const { data, error: studentsError } = await supabase
+        .from("students")
+        .select("id, full_name, grade")
+        .in("id", studentIds);
+
+      if (studentsError) {
+        console.error("MONITORING STUDENTS ERROR:", studentsError);
+        throw studentsError;
+      }
+
+      students = data || [];
+    }
+
+    // O'quvchi ma'lumotlarini monitoring hodisalariga biriktirish
+    const studentMap = new Map(
+      students.map((student) => [
+        String(student.id),
+        student,
+      ])
+    );
+
+    const monitoringEvents = (events || []).map((event) => ({
+      ...event,
+      student:
+        studentMap.get(String(event.student_id)) || null,
+    }));
+
+    return res.json({
+      success: true,
+      count: monitoringEvents.length,
+      events: monitoringEvents,
+    });
+  } catch (error) {
+    console.error("GET MONITORING EVENTS ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Monitoring ma'lumotlarini olishda xatolik!",
+    });
+  }
+};
+
+// ==========================================
+// EXPORT
+// ==========================================
+
 module.exports = {
   adminLogin,
   getStudents,
   getStudentDetails,
+  getMonitoringEvents,
 };
