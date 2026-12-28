@@ -1,4 +1,3 @@
-
 const express = require("express");
 const router = express.Router();
 
@@ -11,15 +10,14 @@ const {
 
 const adminAuth = require("../middleware/adminAuth");
 
-// Admin login
+// ADMIN LOGIN
 router.post("/login", adminLogin);
 
-// Himoyalangan admin API'lari
+// O'QUVCHILAR
 router.get("/students", adminAuth, getStudents);
-
 router.get("/students/:id", adminAuth, getStudentDetails);
 
-// Test monitoring hodisalari
+// MONITORING
 router.get("/monitoring", adminAuth, getMonitoringEvents);
 
 module.exports = router;

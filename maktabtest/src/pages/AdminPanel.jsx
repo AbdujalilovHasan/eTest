@@ -21,6 +21,11 @@ import {
   RefreshCw,
   Delete,
   LockKeyhole,
+  ChartNoAxesColumnIncreasing,
+  Activity,
+  Eye,
+  EyeOff,
+  GraduationCap,
 } from "lucide-react";
 
 // ==========================================
@@ -33,9 +38,8 @@ const API_URL = BASE_URL ? `${BASE_URL}/api/admin` : "";
 const PIN_LENGTH = 6;
 
 // ==========================================
-// MATEMATIK FORMULALARNI CHIQARISH
+// MATEMATIK FORMULALAR
 // ==========================================
-
 
 function MathText({ text }) {
   if (text === undefined || text === null || text === "") {
@@ -45,7 +49,7 @@ function MathText({ text }) {
   const content = String(text);
 
   const parts = content.split(
-    /(\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g
+    /(\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g,
   );
 
   return (
@@ -57,11 +61,9 @@ function MathText({ text }) {
 
         const isInline =
           (part.startsWith("\\(") && part.endsWith("\\)")) ||
-          (
-            part.startsWith("$") &&
+          (part.startsWith("$") &&
             part.endsWith("$") &&
-            !part.startsWith("$$")
-          );
+            !part.startsWith("$$"));
 
         if (isDisplay || isInline) {
           const math = isDisplay
@@ -107,9 +109,39 @@ function MathText({ text }) {
   );
 }
 
+// ==========================================
+// STATISTIKA KARTASI
+// ==========================================
+
+function StatCard({ title, value, subtitle, icon: Icon, color = "blue" }) {
+  const colors = {
+    blue: "bg-blue-50 text-blue-600",
+    green: "bg-green-50 text-green-600",
+    amber: "bg-amber-50 text-amber-600",
+    purple: "bg-purple-50 text-purple-600",
+    red: "bg-red-50 text-red-600",
+    slate: "bg-slate-100 text-slate-600",
+  };
+
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-slate-500">{title}</p>
+
+        <div className={`rounded-xl p-3 ${colors[color] || colors.blue}`}>
+          <Icon size={21} />
+        </div>
+      </div>
+
+      <p className="mt-4 text-3xl font-bold text-slate-900">{value}</p>
+
+      <p className="mt-1 text-xs text-slate-400">{subtitle}</p>
+    </div>
+  );
+}
 
 // ==========================================
-// ADMIN PANEL
+// ASOSIY ADMIN PANEL
 // ==========================================
 
 export default function AdminPanel() {
@@ -126,9 +158,12 @@ export default function AdminPanel() {
   const [loginError, setLoginError] = useState("");
 
   const [students, setStudents] = useState([]);
+  const [monitoringEvents, setMonitoringEvents] = useState([]);
+
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [pageError, setPageError] = useState("");
+  const [monitoringError, setMonitoringError] = useState("");
 
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -196,14 +231,11 @@ export default function AdminPanel() {
       }
 
       sessionStorage.setItem("adminToken", data.token);
-
       setToken(data.token);
       setPassword("");
     } catch (error) {
       console.error("ADMIN LOGIN ERROR:", error);
-
       setLoginError(error.message || "Server bilan bog'lanib bo'lmadi.");
-
       setPassword("");
     } finally {
       setLoginLoading(false);
@@ -230,7 +262,6 @@ export default function AdminPanel() {
     if (response.status === 401 || response.status === 403) {
       sessionStorage.removeItem("adminToken");
       setToken("");
-
       throw new Error("Sessiya tugadi. Qayta tizimga kiring!");
     }
 
@@ -242,7 +273,7 @@ export default function AdminPanel() {
   };
 
   // ----------------------------------------
-  // O'QUVCHILARNI YUKLASH
+  // O'QUVCHILAR VA MONITORINGNI YUKLASH
   // ----------------------------------------
 
   const loadStudents = async () => {
@@ -253,20 +284,36 @@ export default function AdminPanel() {
 
     try {
       const data = await adminFetch(`${API_URL}/students`);
-
       setStudents(data.students || []);
     } catch (error) {
       console.error("LOAD STUDENTS ERROR:", error);
-
       setPageError(error.message);
     } finally {
       setLoading(false);
     }
   };
 
+  const loadMonitoring = async () => {
+    if (!token) return;
+
+    setMonitoringError("");
+
+    try {
+      const data = await adminFetch(`${API_URL}/monitoring`);
+      setMonitoringEvents(data.events || []);
+    } catch (error) {
+      console.error("LOAD MONITORING ERROR:", error);
+      setMonitoringError(error.message);
+    }
+  };
+
+  const refreshAll = async () => {
+    await Promise.all([loadStudents(), loadMonitoring()]);
+  };
+
   useEffect(() => {
     if (token) {
-      loadStudents();
+      refreshAll();
     }
   }, [token]);
 
@@ -281,11 +328,9 @@ export default function AdminPanel() {
 
     try {
       const data = await adminFetch(`${API_URL}/students/${id}`);
-
       setSelectedStudent(data.student);
     } catch (error) {
       console.error("STUDENT DETAIL ERROR:", error);
-
       setDetailError(error.message);
     } finally {
       setDetailLoading(false);
@@ -310,34 +355,128 @@ export default function AdminPanel() {
     });
   }, [students, search]);
 
-  // ----------------------------------------
-  // STATISTIKA
-  // ----------------------------------------
+  // ==========================================
+  // UMUMIY STATISTIKA
+  // ==========================================
 
-  const totalTests = students.reduce(
-    (sum, student) => sum + (student.test_results?.length || 0),
+  const allResults = useMemo(
+    () => students.flatMap((student) => student.test_results || []),
+    [students],
+  );
+
+  const totalStudents = students.length;
+  const totalTests = allResults.length;
+
+  const completedStudents = students.filter(
+    (student) => (student.test_results || []).length > 0,
+  ).length;
+
+  const notStartedStudents = totalStudents - completedStudents;
+
+  const participationRate =
+    totalStudents > 0
+      ? Math.round((completedStudents / totalStudents) * 100)
+      : 0;
+
+  const totalCorrect = allResults.reduce(
+    (sum, result) => sum + (Number(result.correct_answers) || 0),
     0,
   );
 
-  const completedStudents = students.filter(
-    (student) => student.test_results?.length > 0,
+  const totalWrong = allResults.reduce(
+    (sum, result) => sum + (Number(result.wrong_answers) || 0),
+    0,
+  );
+
+  const totalUnanswered = allResults.reduce(
+    (sum, result) => sum + (Number(result.unanswered) || 0),
+    0,
+  );
+
+  const totalQuestions = allResults.reduce(
+    (sum, result) => sum + (Number(result.total_questions) || 0),
+    0,
+  );
+
+  const averageScore =
+    totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
+
+  // ----------------------------------------
+  // SINFLAR GURUHLARI
+  // ----------------------------------------
+
+  const gradeGroups = [
+    { name: "1–4-sinflar", min: 1, max: 4 },
+    { name: "5–8-sinflar", min: 5, max: 8 },
+    { name: "9–11-sinflar", min: 9, max: 11 },
+  ];
+
+  const groupStatistics = gradeGroups.map((group) => {
+    const groupStudents = students.filter((student) => {
+      const grade = Number(student.grade);
+      return grade >= group.min && grade <= group.max;
+    });
+
+    const groupCompleted = groupStudents.filter(
+      (student) => (student.test_results || []).length > 0,
+    ).length;
+
+    return {
+      ...group,
+      total: groupStudents.length,
+      completed: groupCompleted,
+      notStarted: groupStudents.length - groupCompleted,
+      percentage:
+        groupStudents.length > 0
+          ? Math.round((groupCompleted / groupStudents.length) * 100)
+          : 0,
+    };
+  });
+
+  // ----------------------------------------
+  // FANLAR BO'YICHA STATISTIKA
+  // ----------------------------------------
+
+  const subjectStatistics = Object.values(
+    allResults.reduce((acc, result) => {
+      const subjectName = result.subjects?.name || "Noma'lum fan";
+
+      if (!acc[subjectName]) {
+        acc[subjectName] = {
+          name: subjectName,
+          tests: 0,
+          correct: 0,
+          questions: 0,
+        };
+      }
+
+      acc[subjectName].tests += 1;
+      acc[subjectName].correct += Number(result.correct_answers) || 0;
+      acc[subjectName].questions += Number(result.total_questions) || 0;
+
+      return acc;
+    }, {}),
+  ).map((subject) => ({
+    ...subject,
+    percentage:
+      subject.questions > 0
+        ? Math.round((subject.correct / subject.questions) * 100)
+        : 0,
+  }));
+
+  // ----------------------------------------
+  // MONITORING STATISTIKASI
+  // ----------------------------------------
+
+  const monitoringCount = monitoringEvents.length;
+
+  const hiddenTabCount = monitoringEvents.filter(
+    (event) => event.event_type === "tab_hidden",
   ).length;
 
-  // ----------------------------------------
-  // LOGOUT
-  // ----------------------------------------
-
-  const logout = () => {
-    sessionStorage.removeItem("adminToken");
-
-    setToken("");
-    setPassword("");
-    setStudents([]);
-    setSelectedStudent(null);
-    setSearch("");
-    setPageError("");
-    setDetailError("");
-  };
+  const windowBlurCount = monitoringEvents.filter(
+    (event) => event.event_type === "window_blur",
+  ).length;
 
   // ----------------------------------------
   // FORMAT FUNKSIYALARI
@@ -356,14 +495,49 @@ export default function AdminPanel() {
   };
 
   const formatDuration = (seconds) => {
-    if (seconds === undefined || seconds === null) {
-      return "—";
-    }
+    if (seconds === undefined || seconds === null) return "—";
 
     const minutes = Math.floor(seconds / 60);
     const remainingSeconds = seconds % 60;
 
     return `${minutes} daqiqa ${remainingSeconds} soniya`;
+  };
+
+  const getEventName = (type) => {
+    const names = {
+      tab_hidden: "Sahifadan chiqildi",
+      tab_visible: "Sahifaga qaytildi",
+      window_blur: "Oyna fokusdan chiqdi",
+      window_focus: "Oyna fokusga qaytdi",
+    };
+
+    return names[type] || type || "Noma'lum hodisa";
+  };
+
+  const getEventColor = (type) => {
+    if (type === "tab_hidden" || type === "window_blur") {
+      return "bg-amber-50 text-amber-700";
+    }
+
+    return "bg-blue-50 text-blue-700";
+  };
+
+  // ----------------------------------------
+  // LOGOUT
+  // ----------------------------------------
+
+  const logout = () => {
+    sessionStorage.removeItem("adminToken");
+
+    setToken("");
+    setPassword("");
+    setStudents([]);
+    setMonitoringEvents([]);
+    setSelectedStudent(null);
+    setSearch("");
+    setPageError("");
+    setMonitoringError("");
+    setDetailError("");
   };
 
   // ==========================================
@@ -393,8 +567,6 @@ export default function AdminPanel() {
           </div>
 
           <form onSubmit={handleLogin} className="px-7 pb-8 sm:px-9">
-            {/* KOMPYUTER UCHUN INPUT */}
-
             <div className="hidden md:block">
               <label className="mb-2 block text-sm font-semibold text-slate-700">
                 Admin PIN-kodi
@@ -412,11 +584,9 @@ export default function AdminPanel() {
                   autoComplete="off"
                   value={password}
                   onChange={(e) => {
-                    const value = e.target.value
-                      .replace(/\D/g, "")
-                      .slice(0, PIN_LENGTH);
-
-                    setPassword(value);
+                    setPassword(
+                      e.target.value.replace(/\D/g, "").slice(0, PIN_LENGTH),
+                    );
                     setLoginError("");
                   }}
                   placeholder="6 xonali PIN-kodni kiriting"
@@ -430,8 +600,6 @@ export default function AdminPanel() {
               </p>
             </div>
 
-            {/* TELEFON UCHUN PIN PANEL */}
-
             <div className="md:hidden">
               <div className="mb-6 text-center">
                 <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -439,12 +607,10 @@ export default function AdminPanel() {
                 </p>
 
                 <div className="flex justify-center gap-3">
-                  {Array.from({
-                    length: PIN_LENGTH,
-                  }).map((_, index) => (
+                  {Array.from({ length: PIN_LENGTH }).map((_, index) => (
                     <div
                       key={index}
-                      className={`flex h-12 w-11 items-center justify-center rounded-xl border transition-all duration-200 ${
+                      className={`flex h-12 w-11 items-center justify-center rounded-xl border ${
                         password.length > index
                           ? "border-blue-500 bg-blue-50"
                           : "border-slate-200 bg-slate-50"
@@ -475,7 +641,7 @@ export default function AdminPanel() {
                   type="button"
                   onClick={clearPin}
                   disabled={loginLoading || password.length === 0}
-                  className="flex h-[58px] items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-[10px] font-bold tracking-wide text-slate-500 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                  className="flex h-[58px] items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-[10px] font-bold tracking-wide text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
                 >
                   TOZALASH
                 </button>
@@ -484,7 +650,7 @@ export default function AdminPanel() {
                   type="button"
                   onClick={() => addDigit("0")}
                   disabled={loginLoading || password.length >= PIN_LENGTH}
-                  className="flex h-[58px] items-center justify-center rounded-2xl border border-slate-200 bg-white text-xl font-semibold text-slate-800 shadow-sm transition hover:border-blue-400 hover:bg-blue-50 active:scale-95 disabled:opacity-40"
+                  className="flex h-[58px] items-center justify-center rounded-2xl border border-slate-200 bg-white text-xl font-semibold text-slate-800 shadow-sm hover:border-blue-400 hover:bg-blue-50 active:scale-95 disabled:opacity-40"
                 >
                   0
                 </button>
@@ -493,24 +659,19 @@ export default function AdminPanel() {
                   type="button"
                   onClick={deleteDigit}
                   disabled={loginLoading || password.length === 0}
-                  className="flex h-[58px] items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                  className="flex h-[58px] items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
                 >
                   <Delete size={22} />
                 </button>
               </div>
             </div>
 
-            {/* LOGIN XATOSI */}
-
             {loginError && (
               <div className="mt-5 flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 p-3.5 text-sm text-red-600">
                 <AlertCircle size={18} className="mt-0.5 shrink-0" />
-
                 <span>{loginError}</span>
               </div>
             )}
-
-            {/* LOGIN BUTTON */}
 
             <button
               type="submit"
@@ -535,7 +696,6 @@ export default function AdminPanel() {
             <p className="text-[10px] font-semibold tracking-[1.5px] text-slate-400">
               QISHKI OLIMPIADA
             </p>
-
             <p className="mt-1 text-[11px] text-slate-400">
               Administrator boshqaruv tizimi
             </p>
@@ -564,7 +724,6 @@ export default function AdminPanel() {
               <h1 className="text-base font-bold text-slate-900">
                 QISHKI OLIMPIADA
               </h1>
-
               <p className="text-xs text-slate-500">Administrator paneli</p>
             </div>
           </div>
@@ -582,7 +741,7 @@ export default function AdminPanel() {
       {/* DASHBOARD */}
 
       <div className="mx-auto max-w-7xl space-y-7 px-5 py-8">
-        {/* TITLE */}
+        {/* SAHIFA SARLAVHASI */}
 
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -591,12 +750,12 @@ export default function AdminPanel() {
             </h2>
 
             <p className="mt-1 text-sm text-slate-500">
-              Ro'yxatdan o'tgan o'quvchilar va ularning natijalari.
+              Olimpiada ishtirokchilari, natijalar va monitoring ma'lumotlari.
             </p>
           </div>
 
           <button
-            onClick={loadStudents}
+            onClick={refreshAll}
             disabled={loading}
             className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
           >
@@ -605,75 +764,353 @@ export default function AdminPanel() {
           </button>
         </div>
 
-        {/* STATISTIKA */}
+        {/* UMUMIY STATISTIKA */}
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {/* JAMI O'QUVCHILAR */}
+        <section className="space-y-5">
+          <div>
+            <h3 className="text-lg font-bold text-slate-900">
+              Umumiy statistika
+            </h3>
+            <p className="mt-1 text-sm text-slate-500">
+              WINTER OLYMPIAD 2026 bo'yicha asosiy ko'rsatkichlar.
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard
+              title="Jami o'quvchilar"
+              value={totalStudents}
+              subtitle="Ro'yxatdan o'tganlar"
+              icon={Users}
+              color="blue"
+            />
+
+            <StatCard
+              title="Test topshirganlar"
+              value={completedStudents}
+              subtitle="Natijasi mavjud o'quvchilar"
+              icon={CheckCircle2}
+              color="green"
+            />
+
+            <StatCard
+              title="Test topshirmaganlar"
+              value={notStartedStudents}
+              subtitle="Hali natijasi mavjud emas"
+              icon={Clock}
+              color="amber"
+            />
+
+            <StatCard
+              title="Jami test natijalari"
+              value={totalTests}
+              subtitle="Saqlangan natijalar"
+              icon={Trophy}
+              color="purple"
+            />
+          </div>
+
+          {/* ISHTIROK VA NATIJALAR */}
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h4 className="font-bold text-slate-900">
+                Olimpiadada ishtirok etish
+              </h4>
+
+              <div className="mt-5 flex items-end justify-between">
+                <p className="text-4xl font-bold text-slate-900">
+                  {participationRate}%
+                </p>
+
+                <p className="text-sm text-slate-500">
+                  {completedStudents} / {totalStudents} nafar
+                </p>
+              </div>
+
+              <div className="mt-4 h-3 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-blue-600 transition-all"
+                  style={{ width: `${participationRate}%` }}
+                />
+              </div>
+
+              <p className="mt-3 text-xs text-slate-400">
+                Ro'yxatdan o'tgan o'quvchilarning test topshirgan qismi.
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h4 className="font-bold text-slate-900">
+                Umumiy test natijalari
+              </h4>
+
+              <div className="mt-5 flex items-end justify-between">
+                <div>
+                  <p className="text-4xl font-bold text-slate-900">
+                    {averageScore}%
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    To'g'ri javoblar ulushi
+                  </p>
+                </div>
+
+                <Trophy size={34} className="text-amber-500" />
+              </div>
+
+              <div className="mt-5 grid grid-cols-3 gap-2">
+                <div className="rounded-xl bg-green-50 p-3">
+                  <p className="text-xl font-bold text-green-700">
+                    {totalCorrect}
+                  </p>
+                  <p className="text-xs text-green-700">To'g'ri</p>
+                </div>
+
+                <div className="rounded-xl bg-red-50 p-3">
+                  <p className="text-xl font-bold text-red-700">{totalWrong}</p>
+                  <p className="text-xs text-red-700">Noto'g'ri</p>
+                </div>
+
+                <div className="rounded-xl bg-slate-100 p-3">
+                  <p className="text-xl font-bold text-slate-700">
+                    {totalUnanswered}
+                  </p>
+                  <p className="text-xs text-slate-600">Javobsiz</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* SINFLAR GURUHLARI */}
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-slate-500">Jami o'quvchilar</p>
-
+            <div className="flex items-center gap-3">
               <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
-                <Users size={21} />
+                <GraduationCap size={22} />
+              </div>
+
+              <div>
+                <h4 className="font-bold text-slate-900">
+                  Sinflar kesimida ishtirok
+                </h4>
+                <p className="mt-1 text-xs text-slate-400">
+                  Guruhlar bo'yicha ro'yxatdan o'tish va test natijalari.
+                </p>
               </div>
             </div>
 
-            <p className="mt-4 text-3xl font-bold text-slate-900">
-              {students.length}
-            </p>
+            <div className="mt-6 space-y-6">
+              {groupStatistics.map((group) => (
+                <div key={group.name}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-800">
+                      {group.name}
+                    </p>
 
-            <p className="mt-1 text-xs text-slate-400">Ro'yxatdan o'tganlar</p>
+                    <p className="text-xs text-slate-500">
+                      {group.completed} / {group.total} nafar ·{" "}
+                      {group.percentage}%
+                    </p>
+                  </div>
+
+                  <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className="h-full rounded-full bg-blue-600 transition-all"
+                      style={{ width: `${group.percentage}%` }}
+                    />
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap gap-4 text-xs text-slate-400">
+                    <span>Test topshirgan: {group.completed}</span>
+                    <span>Topshirmagan: {group.notStarted}</span>
+                    <span>Jami: {group.total}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
 
-          {/* TEST TOPSHIRGANLAR */}
+          {/* FANLAR BO'YICHA STATISTIKA */}
+
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-100 p-5">
+              <h4 className="font-bold text-slate-900">
+                Fanlar bo'yicha statistika
+              </h4>
+              <p className="mt-1 text-xs text-slate-400">
+                Har bir fan bo'yicha testlar va to'g'ri javoblar ulushi.
+              </p>
+            </div>
+
+            {subjectStatistics.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                    <tr>
+                      <th className="px-5 py-4">Fan nomi</th>
+                      <th className="px-5 py-4">Testlar</th>
+                      <th className="px-5 py-4">To'g'ri javoblar</th>
+                      <th className="px-5 py-4">Natija</th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-slate-100">
+                    {subjectStatistics.map((subject) => (
+                      <tr key={subject.name}>
+                        <td className="px-5 py-4 text-sm font-semibold">
+                          {subject.name}
+                        </td>
+
+                        <td className="px-5 py-4 text-sm text-slate-600">
+                          {subject.tests} ta
+                        </td>
+
+                        <td className="px-5 py-4 text-sm text-slate-600">
+                          {subject.correct} / {subject.questions}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700">
+                            {subject.percentage}%
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="p-8 text-center text-sm text-slate-400">
+                Hozircha fanlar bo'yicha natijalar mavjud emas.
+              </div>
+            )}
+          </div>
+
+          {/* MONITORING STATISTIKASI */}
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-slate-500">Test topshirganlar</p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
+                  <Activity size={22} />
+                </div>
 
-              <div className="rounded-xl bg-green-50 p-3 text-green-600">
-                <CheckCircle2 size={21} />
+                <div>
+                  <h4 className="font-bold text-slate-900">Test monitoringi</h4>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Brauzer oynasi va sahifa fokusiga oid qaydlar.
+                  </p>
+                </div>
               </div>
+
+              <span className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600">
+                {monitoringCount} ta hodisa
+              </span>
             </div>
 
-            <p className="mt-4 text-3xl font-bold text-slate-900">
-              {completedStudents}
-            </p>
+            {monitoringError ? (
+              <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-600">
+                {monitoringError}
+              </p>
+            ) : (
+              <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl bg-slate-50 p-4">
+                  <p className="text-2xl font-bold text-slate-900">
+                    {monitoringCount}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">Jami qaydlar</p>
+                </div>
 
-            <p className="mt-1 text-xs text-slate-400">
-              Kamida bitta test natijasi mavjud
-            </p>
-          </div>
+                <div className="rounded-xl bg-amber-50 p-4">
+                  <p className="text-2xl font-bold text-amber-700">
+                    {hiddenTabCount}
+                  </p>
+                  <p className="mt-1 text-xs text-amber-700">
+                    Sahifadan chiqish qaydlari
+                  </p>
+                </div>
 
-          {/* JAMI NATIJALAR */}
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-slate-500">Jami test natijalari</p>
-
-              <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
-                <Trophy size={21} />
+                <div className="rounded-xl bg-blue-50 p-4">
+                  <p className="text-2xl font-bold text-blue-700">
+                    {windowBlurCount}
+                  </p>
+                  <p className="mt-1 text-xs text-blue-700">
+                    Oyna fokusdan chiqish qaydlari
+                  </p>
+                </div>
               </div>
-            </div>
+            )}
 
-            <p className="mt-4 text-3xl font-bold text-slate-900">
-              {totalTests}
+            <p className="mt-4 text-xs leading-5 text-slate-400">
+              Bu qaydlar faqat brauzer oynasi yoki sahifa holati o'zgarganini
+              ko'rsatadi. Ular o'z-o'zidan qoidabuzarlik yoki sun'iy
+              intellektdan foydalanilganini isbotlamaydi.
             </p>
 
-            <p className="mt-1 text-xs text-slate-400">Saqlangan natijalar</p>
+            {monitoringEvents.length > 0 && (
+              <div className="mt-5 overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3">O'quvchi</th>
+                      <th className="px-4 py-3">Sinf</th>
+                      <th className="px-4 py-3">Hodisa</th>
+                      <th className="px-4 py-3">Vaqt</th>
+                      <th className="px-4 py-3">Sana</th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-slate-100">
+                    {monitoringEvents.slice(0, 20).map((event) => (
+                      <tr key={event.id}>
+                        <td className="px-4 py-3 text-sm font-semibold">
+                          {event.student?.full_name || "Noma'lum"}
+                        </td>
+
+                        <td className="px-4 py-3 text-sm text-slate-500">
+                          {event.student?.grade
+                            ? `${event.student.grade}-sinf`
+                            : "—"}
+                        </td>
+
+                        <td className="px-4 py-3">
+                          <span
+                            className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${getEventColor(
+                              event.event_type,
+                            )}`}
+                          >
+                            {getEventName(event.event_type)}
+                          </span>
+                        </td>
+
+                        <td className="px-4 py-3 text-xs text-slate-500">
+                          {formatDuration(event.at_seconds)}
+                        </td>
+
+                        <td className="px-4 py-3 text-xs text-slate-500">
+                          {formatDate(event.created_at)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                {monitoringEvents.length > 20 && (
+                  <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-400">
+                    Oxirgi 20 ta hodisa ko'rsatildi. Jami: {monitoringCount}.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
-        </div>
+        </section>
 
         {/* O'QUVCHILAR RO'YXATI */}
 
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {/* SEARCH */}
-
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-5">
             <div>
               <h3 className="font-bold text-slate-900">O'quvchilar ro'yxati</h3>
-
               <p className="mt-1 text-xs text-slate-500">
                 Batafsil ma'lumot olish uchun o'quvchini tanlang.
               </p>
@@ -695,8 +1132,6 @@ export default function AdminPanel() {
             </div>
           </div>
 
-          {/* PAGE ERROR */}
-
           {pageError && (
             <div className="m-5 flex items-center gap-2 rounded-xl bg-red-50 p-4 text-sm text-red-600">
               <AlertCircle size={18} />
@@ -704,24 +1139,19 @@ export default function AdminPanel() {
             </div>
           )}
 
-          {/* LOADING */}
-
           {loading ? (
             <div className="flex flex-col items-center justify-center py-20 text-slate-400">
               <LoaderCircle size={30} className="animate-spin text-blue-600" />
-
               <p className="mt-3 text-sm">Ma'lumotlar yuklanmoqda...</p>
             </div>
           ) : filteredStudents.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 text-center">
               <Users size={35} className="text-slate-300" />
-
               <p className="mt-4 font-semibold text-slate-600">
                 {students.length === 0
                   ? "Hozircha o'quvchilar mavjud emas."
                   : "Qidiruv bo'yicha ma'lumot topilmadi."}
               </p>
-
               <p className="mt-1 text-sm text-slate-400">
                 Ro'yxatdan o'tgan o'quvchilar shu yerda ko'rinadi.
               </p>
@@ -842,8 +1272,6 @@ export default function AdminPanel() {
       {(detailLoading || selectedStudent || detailError) && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/50 p-4 sm:p-8">
           <div className="mx-auto my-5 max-w-4xl rounded-2xl bg-white shadow-2xl">
-            {/* MODAL HEADER */}
-
             <div className="flex items-center justify-between border-b border-slate-100 p-5">
               <div className="flex items-center gap-3">
                 <button
@@ -858,7 +1286,6 @@ export default function AdminPanel() {
 
                 <div>
                   <h3 className="font-bold">O'quvchi ma'lumotlari</h3>
-
                   <p className="text-xs text-slate-400">
                     Batafsil ma'lumot va test natijalari
                   </p>
@@ -866,21 +1293,17 @@ export default function AdminPanel() {
               </div>
             </div>
 
-            {/* DETAIL LOADING */}
-
             {detailLoading ? (
               <div className="flex flex-col items-center py-20 text-slate-400">
                 <LoaderCircle
                   size={32}
                   className="animate-spin text-blue-600"
                 />
-
                 <p className="mt-3 text-sm">Ma'lumotlar yuklanmoqda...</p>
               </div>
             ) : detailError ? (
               <div className="p-8 text-center">
                 <AlertCircle size={32} className="mx-auto text-red-500" />
-
                 <p className="mt-3 text-sm text-red-600">{detailError}</p>
               </div>
             ) : (
@@ -896,7 +1319,6 @@ export default function AdminPanel() {
 
                       <div>
                         <h4 className="font-bold">Shaxsiy ma'lumotlar</h4>
-
                         <p className="text-xs text-slate-400">
                           Ro'yxatdan o'tish ma'lumotlari
                         </p>
@@ -906,7 +1328,6 @@ export default function AdminPanel() {
                     <div className="grid gap-5 sm:grid-cols-2">
                       <div>
                         <p className="text-xs text-slate-400">F.I.Sh.</p>
-
                         <p className="mt-1 font-semibold">
                           {selectedStudent.full_name}
                         </p>
@@ -914,7 +1335,6 @@ export default function AdminPanel() {
 
                       <div>
                         <p className="text-xs text-slate-400">Sinfi</p>
-
                         <p className="mt-1 font-semibold">
                           {selectedStudent.grade}-sinf
                         </p>
@@ -922,7 +1342,6 @@ export default function AdminPanel() {
 
                       <div>
                         <p className="text-xs text-slate-400">Telefon raqami</p>
-
                         <p className="mt-1 font-semibold">
                           {selectedStudent.phone}
                         </p>
@@ -932,7 +1351,6 @@ export default function AdminPanel() {
                         <p className="text-xs text-slate-400">
                           Ro'yxatdan o'tgan vaqti
                         </p>
-
                         <p className="mt-1 font-semibold">
                           {formatDate(selectedStudent.created_at)}
                         </p>
@@ -940,12 +1358,66 @@ export default function AdminPanel() {
 
                       <div className="sm:col-span-2">
                         <p className="text-xs text-slate-400">O'quvchi ID</p>
-
                         <p className="mt-1 break-all font-mono text-xs text-slate-500">
                           {selectedStudent.id}
                         </p>
                       </div>
                     </div>
+                  </div>
+
+                  {/* O'QUVCHI MONITORINGI */}
+
+                  <div className="rounded-2xl border border-slate-200 p-5">
+                    <div className="mb-4 flex items-center gap-3">
+                      <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
+                        <Eye size={22} />
+                      </div>
+
+                      <div>
+                        <h4 className="font-bold">Test monitoringi</h4>
+                        <p className="text-xs text-slate-400">
+                          Brauzer holati o'zgarishlari qaydlari
+                        </p>
+                      </div>
+                    </div>
+
+                    {selectedStudent.monitoring_events?.length > 0 ? (
+                      <div className="space-y-3">
+                        {selectedStudent.monitoring_events.map((event) => (
+                          <div
+                            key={event.id}
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"
+                          >
+                            <div>
+                              <p className="text-sm font-semibold text-slate-800">
+                                {getEventName(event.event_type)}
+                              </p>
+                              <p className="mt-1 text-xs text-slate-400">
+                                {formatDate(event.created_at)}
+                              </p>
+                            </div>
+
+                            <span
+                              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${getEventColor(
+                                event.event_type,
+                              )}`}
+                            >
+                              {formatDuration(event.at_seconds)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="rounded-xl bg-slate-50 p-5 text-center text-sm text-slate-400">
+                        Monitoring qaydlari mavjud emas.
+                      </p>
+                    )}
+
+                    <p className="mt-3 text-xs leading-5 text-slate-400">
+                      Monitoring qaydlari brauzer holati o'zgarganini bildiradi.
+                      Ular qoidabuzarlik yoki AI ishlatilganining mustaqil
+                      isboti hisoblanmaydi.
+                    </p>
                   </div>
 
                   {/* TEST NATIJALARI */}
@@ -958,7 +1430,6 @@ export default function AdminPanel() {
 
                       <div>
                         <h4 className="font-bold">Test natijalari</h4>
-
                         <p className="text-xs text-slate-400">
                           O'quvchining topshirgan testlari
                         </p>
@@ -972,8 +1443,6 @@ export default function AdminPanel() {
                             key={result.id}
                             className="overflow-hidden rounded-2xl border border-slate-200"
                           >
-                            {/* FAN VA SANA */}
-
                             <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4">
                               <div>
                                 <p className="font-bold">
@@ -991,19 +1460,15 @@ export default function AdminPanel() {
                               </span>
                             </div>
 
-                            {/* NATIJALAR */}
-
                             <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">
                               <div className="rounded-xl bg-green-50 p-3">
                                 <CheckCircle2
                                   size={18}
                                   className="text-green-600"
                                 />
-
                                 <p className="mt-2 text-xl font-bold text-green-700">
                                   {result.correct_answers}
                                 </p>
-
                                 <p className="text-xs text-green-700">
                                   To'g'ri
                                 </p>
@@ -1011,11 +1476,9 @@ export default function AdminPanel() {
 
                               <div className="rounded-xl bg-red-50 p-3">
                                 <XCircle size={18} className="text-red-600" />
-
                                 <p className="mt-2 text-xl font-bold text-red-700">
                                   {result.wrong_answers}
                                 </p>
-
                                 <p className="text-xs text-red-700">
                                   Noto'g'ri
                                 </p>
@@ -1026,11 +1489,9 @@ export default function AdminPanel() {
                                   size={18}
                                   className="text-slate-600"
                                 />
-
                                 <p className="mt-2 text-xl font-bold text-slate-700">
                                   {result.unanswered}
                                 </p>
-
                                 <p className="text-xs text-slate-600">
                                   Javobsiz
                                 </p>
@@ -1038,11 +1499,9 @@ export default function AdminPanel() {
 
                               <div className="rounded-xl bg-blue-50 p-3">
                                 <Clock size={18} className="text-blue-600" />
-
                                 <p className="mt-2 text-sm font-bold text-blue-700">
                                   {formatDuration(result.duration_seconds)}
                                 </p>
-
                                 <p className="text-xs text-blue-700">
                                   Sarflangan vaqt
                                 </p>
@@ -1069,8 +1528,6 @@ export default function AdminPanel() {
                                         key={answer.id}
                                         className="rounded-xl border border-slate-200 p-4"
                                       >
-                                        {/* SAVOL */}
-
                                         <div className="flex items-start justify-between gap-3">
                                           <div className="min-w-0 flex-1">
                                             <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">
@@ -1096,8 +1553,6 @@ export default function AdminPanel() {
                                             />
                                           )}
                                         </div>
-
-                                        {/* JAVOB VARIANTLARI */}
 
                                         <div className="mt-3 space-y-2">
                                           {answer.options?.map(
@@ -1126,8 +1581,6 @@ export default function AdminPanel() {
                                                     )}
                                                     .
                                                   </span>
-
-                                                  {/* MUHIM: JAVOBLAR HAM LATEX ORQALI CHIQADI */}
 
                                                   <span className="inline-block max-w-full align-middle">
                                                     <MathText text={option} />
@@ -1165,11 +1618,9 @@ export default function AdminPanel() {
                           size={30}
                           className="mx-auto text-slate-300"
                         />
-
                         <p className="mt-3 font-semibold text-slate-600">
                           Hozircha test topshirilmagan.
                         </p>
-
                         <p className="mt-1 text-xs text-slate-400">
                           Test natijasi saqlangach shu yerda ko'rinadi.
                         </p>
