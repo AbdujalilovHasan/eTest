@@ -520,7 +520,6 @@ export default function AdminPanel() {
   if (!token) {
     return (
       <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#071a32] px-4 py-10">
-        {/* SOFT BACKGROUND BLUR */}
         <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-blue-500/20 blur-[110px]" />
         <div className="pointer-events-none absolute -bottom-40 -right-24 h-[440px] w-[440px] rounded-full bg-cyan-400/10 blur-[120px]" />
         <div
@@ -533,7 +532,6 @@ export default function AdminPanel() {
         />
 
         <div className="relative z-10 w-full max-w-[430px]">
-          {/* BRAND */}
           <div className="mb-7 text-center">
             <div className="mx-auto mb-5 flex h-[68px] w-[68px] items-center justify-center rounded-[22px] border border-white/15 bg-white/10 text-white shadow-2xl shadow-blue-950/40 backdrop-blur-xl">
               <ShieldCheck size={34} strokeWidth={1.7} />
@@ -549,7 +547,6 @@ export default function AdminPanel() {
             </p>
           </div>
 
-          {/* LOGIN CARD */}
           <div className="overflow-hidden rounded-[28px] border border-white/15 bg-white/[0.09] shadow-2xl shadow-black/30 backdrop-blur-2xl">
             <div className="p-6 sm:p-8">
               <div className="mb-6 flex items-center gap-3">
@@ -571,7 +568,6 @@ export default function AdminPanel() {
                   6 XONALI PIN-KOD
                 </label>
 
-                {/* Hidden-value input with visible PIN slots */}
                 <input
                   type="password"
                   inputMode="numeric"
@@ -584,7 +580,6 @@ export default function AdminPanel() {
                     setLoginError("");
                   }}
                   aria-label="6 xonali PIN-kod"
-                  placeholder=""
                   className="sr-only"
                 />
 
@@ -619,7 +614,6 @@ export default function AdminPanel() {
                   ))}
                 </div>
 
-                {/* NUMERIC KEYPAD */}
                 <div className="mx-auto mt-5 grid max-w-[310px] grid-cols-3 gap-2.5">
                   {[
                     "1",
@@ -718,7 +712,6 @@ export default function AdminPanel() {
 
   return (
     <div className="min-h-screen bg-[#f4f6fa] text-slate-800">
-      {/* MOBILE OVERLAY */}
       {sidebarOpen && (
         <button
           aria-label="Menyuni yopish"
@@ -727,7 +720,6 @@ export default function AdminPanel() {
         />
       )}
 
-      {/* SIDEBAR */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col bg-[#142746] text-white transition-transform duration-300 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
@@ -803,9 +795,7 @@ export default function AdminPanel() {
         </div>
       </aside>
 
-      {/* MAIN CONTENT */}
       <div className="min-h-screen lg:ml-[260px]">
-        {/* TOP BAR */}
         <header className="sticky top-0 z-30 flex h-[78px] items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-7">
           <div className="flex items-center gap-3">
             <button
@@ -860,9 +850,7 @@ export default function AdminPanel() {
             </div>
           )}
 
-          {/* =====================================
-              DASHBOARD
-          ===================================== */}
+          {/* DASHBOARD */}
           {activePage === "dashboard" && (
             <>
               <div className="relative overflow-hidden rounded-2xl bg-[#142746] p-6 text-white shadow-lg sm:p-8">
@@ -1154,9 +1142,7 @@ export default function AdminPanel() {
             </>
           )}
 
-          {/* =====================================
-              STUDENTS
-          ===================================== */}
+          {/* STUDENTS */}
           {activePage === "students" && (
             <section>
               <SectionTitle
@@ -1318,9 +1304,7 @@ export default function AdminPanel() {
             </section>
           )}
 
-          {/* =====================================
-              MONITORING
-          ===================================== */}
+          {/* MONITORING */}
           {activePage === "monitoring" && (
             <section>
               <SectionTitle
@@ -1424,9 +1408,7 @@ export default function AdminPanel() {
             </section>
           )}
 
-          {/* =====================================
-              RESULTS
-          ===================================== */}
+          {/* RESULTS */}
           {activePage === "results" && (
             <section>
               <SectionTitle
@@ -1553,10 +1535,7 @@ export default function AdminPanel() {
         </main>
       </div>
 
-      {/* =====================================
-          STUDENT DETAIL MODAL
-      ===================================== */}
-
+      {/* STUDENT DETAIL MODAL */}
       {(detailLoading || selectedStudent || detailError) && (
         <div className="fixed inset-0 z-[70] overflow-y-auto bg-slate-950/55 p-3 backdrop-blur-sm sm:p-6">
           <div className="mx-auto my-4 max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl">
@@ -1598,7 +1577,6 @@ export default function AdminPanel() {
             ) : (
               selectedStudent && (
                 <div className="space-y-6 p-4 sm:p-6">
-                  {/* PERSONAL INFO */}
                   <section className="rounded-2xl border border-slate-200 p-5">
                     <div className="flex flex-wrap items-center gap-4">
                       <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#142746] text-white">
@@ -1639,7 +1617,6 @@ export default function AdminPanel() {
                     </div>
                   </section>
 
-                  {/* MONITORING */}
                   <section className="rounded-2xl border border-slate-200 p-5">
                     <div className="mb-4 flex items-center gap-3">
                       <div className="rounded-xl bg-amber-50 p-3 text-amber-700">
@@ -1689,7 +1666,6 @@ export default function AdminPanel() {
                     </p>
                   </section>
 
-                  {/* TEST RESULTS */}
                   <section>
                     <div className="mb-4 flex items-center gap-3">
                       <div className="rounded-xl bg-blue-50 p-3 text-blue-700">
