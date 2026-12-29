@@ -10,14 +10,11 @@ const {
 
 const adminAuth = require("../middleware/adminAuth");
 
-// ADMIN LOGIN
 router.post("/login", adminLogin);
 
-// O'QUVCHILAR
 router.get("/students", adminAuth, getStudents);
 router.get("/students/:id", adminAuth, getStudentDetails);
 
-// MONITORING
 router.get("/monitoring", adminAuth, getMonitoringEvents);
 
 module.exports = router;

@@ -1,4 +1,3 @@
-
 const supabase = require("../config/supabase");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
@@ -37,17 +36,11 @@ const adminLogin = (req, res) => {
       throw new Error("JWT_SECRET sozlamasi mavjud emas!");
     }
 
-    const token = jwt.sign(
-      { role: "admin" },
-      process.env.JWT_SECRET,
-      { expiresIn: "8h" }
-    );
-
-    return res.json({
-      success: true,
-      token,
+    const token = jwt.sign({ role: "admin" }, process.env.JWT_SECRET, {
+      expiresIn: "8h",
     });
 
+    return res.json({ success: true, token });
   } catch (error) {
     console.error("ADMIN LOGIN ERROR:", error);
 
@@ -59,14 +52,15 @@ const adminLogin = (req, res) => {
 };
 
 // ==========================================
-// BARCHA O'QUVCHILAR
+// BARCHA O'QUVCHILAR VA TEST HOLATLARI
 // ==========================================
 
 const getStudents = async (req, res) => {
   try {
-    const { data, error } = await supabase
+    const { data: students, error: studentsError } = await supabase
       .from("students")
-      .select(`
+      .select(
+        `
         id,
         full_name,
         grade,
@@ -84,20 +78,68 @@ const getStudents = async (req, res) => {
             name
           )
         )
-      `)
+      `,
+      )
       .order("created_at", { ascending: false });
 
-    if (error) {
-      console.error("GET STUDENTS ERROR:", error);
-      throw error;
-    }
+    if (studentsError) throw studentsError;
+
+    const { data: sessions, error: sessionsError } = await supabase.from(
+      "test_sessions",
+    ).select(`
+        student_id,
+        started_at,
+        expires_at,
+        status,
+        submitted_at
+      `);
+
+    if (sessionsError) throw sessionsError;
+
+    const sessionMap = new Map(
+      (sessions || []).map((session) => [String(session.student_id), session]),
+    );
+
+    const now = Date.now();
+
+    const enrichedStudents = (students || []).map((student) => {
+      const results = student.test_results || [];
+      const session = sessionMap.get(String(student.id));
+
+      let testStatus = "not_started";
+
+      if (results.length > 0) {
+        testStatus = "submitted";
+      } else if (session) {
+        const expiresAt = new Date(session.expires_at).getTime();
+
+        if (session.status === "submitted") {
+          // Natija jadvalida natija bo'lmasa, ma'lumotlar
+          // nomuvofiqligini ko'rsatish uchun expired deb olamiz.
+          testStatus = "expired";
+        } else if (
+          session.status === "expired" ||
+          !Number.isFinite(expiresAt) ||
+          now >= expiresAt
+        ) {
+          testStatus = "expired";
+        } else {
+          testStatus = "in_progress";
+        }
+      }
+
+      return {
+        ...student,
+        test_status: testStatus,
+        test_session: session || null,
+      };
+    });
 
     return res.json({
       success: true,
-      count: data.length,
-      students: data,
+      count: enrichedStudents.length,
+      students: enrichedStudents,
     });
-
   } catch (error) {
     console.error("GET STUDENTS ERROR:", error);
 
@@ -123,24 +165,21 @@ const getStudentDetails = async (req, res) => {
       });
     }
 
-    // 1. O'QUVCHI MA'LUMOTLARI
-
     const { data: student, error: studentError } = await supabase
       .from("students")
-      .select(`
+      .select(
+        `
         id,
         full_name,
         grade,
         phone,
         created_at
-      `)
+      `,
+      )
       .eq("id", id)
       .maybeSingle();
 
-    if (studentError) {
-      console.error("STUDENT QUERY ERROR:", studentError);
-      throw studentError;
-    }
+    if (studentError) throw studentError;
 
     if (!student) {
       return res.status(404).json({
@@ -149,11 +188,10 @@ const getStudentDetails = async (req, res) => {
       });
     }
 
-    // 2. TEST NATIJALARI
-
     const { data: results, error: resultsError } = await supabase
       .from("test_results")
-      .select(`
+      .select(
+        `
         id,
         student_id,
         subject_id,
@@ -163,22 +201,16 @@ const getStudentDetails = async (req, res) => {
         unanswered,
         duration_seconds,
         created_at
-      `)
+      `,
+      )
       .eq("student_id", id)
       .order("created_at", { ascending: false });
 
-    if (resultsError) {
-      console.error("TEST RESULTS QUERY ERROR:", resultsError);
-      throw resultsError;
-    }
-
-    // 3. FAN NOMLARI
+    if (resultsError) throw resultsError;
 
     const subjectIds = [
       ...new Set(
-        (results || [])
-          .map((result) => result.subject_id)
-          .filter(Boolean)
+        (results || []).map((result) => result.subject_id).filter(Boolean),
       ),
     ];
 
@@ -190,15 +222,9 @@ const getStudentDetails = async (req, res) => {
         .select("id, name")
         .in("id", subjectIds);
 
-      if (error) {
-        console.error("SUBJECTS QUERY ERROR:", error);
-        throw error;
-      }
-
+      if (error) throw error;
       subjects = data || [];
     }
-
-    // 4. TEST JAVOBLARI
 
     const resultIds = (results || []).map((result) => result.id);
 
@@ -207,7 +233,8 @@ const getStudentDetails = async (req, res) => {
     if (resultIds.length > 0) {
       const { data, error } = await supabase
         .from("test_answers")
-        .select(`
+        .select(
+          `
           id,
           result_id,
           question_number,
@@ -217,81 +244,85 @@ const getStudentDetails = async (req, res) => {
           correct_answer,
           is_correct,
           diagram
-        `)
+        `,
+        )
         .in("result_id", resultIds)
         .order("question_number", { ascending: true });
 
-      if (error) {
-        console.error("TEST ANSWERS QUERY ERROR:", error);
-        throw error;
-      }
-
+      if (error) throw error;
       answers = data || [];
     }
 
-    // 5. MONITORING HODISALARI
-    // Monitoring xatosi asosiy ma'lumotlarni to'xtatmaydi.
-
     let monitoringEvents = [];
 
-    try {
-      const { data, error } = await supabase
-        .from("test_monitoring_events")
-        .select(`
+    const { data: monitoringData, error: monitoringError } = await supabase
+      .from("test_monitoring_events")
+      .select(
+        `
           id,
           result_id,
           student_id,
           event_type,
           at_seconds,
           created_at
-        `)
-        .eq("student_id", String(id))
-        .order("created_at", { ascending: false });
+        `,
+      )
+      .eq("student_id", String(id))
+      .order("created_at", { ascending: false });
 
-      if (error) {
-        console.error("STUDENT MONITORING ERROR:", error);
-      } else {
-        monitoringEvents = data || [];
-      }
-
-    } catch (monitoringError) {
-      console.error("MONITORING EXCEPTION:", monitoringError);
+    if (monitoringError) {
+      console.error("STUDENT MONITORING ERROR:", monitoringError);
+    } else {
+      monitoringEvents = monitoringData || [];
     }
 
-    // 6. MA'LUMOTLARNI BIRLASHTIRISH
+    const { data: session, error: sessionError } = await supabase
+      .from("test_sessions")
+      .select("*")
+      .eq("student_id", String(id))
+      .maybeSingle();
+
+    if (sessionError) {
+      console.error("STUDENT SESSION ERROR:", sessionError);
+    }
 
     const detailedResults = (results || []).map((result) => ({
       ...result,
-
       subjects:
         subjects.find(
-          (subject) =>
-            String(subject.id) === String(result.subject_id)
+          (subject) => String(subject.id) === String(result.subject_id),
         ) || null,
-
       test_answers: answers.filter(
-        (answer) =>
-          String(answer.result_id) === String(result.id)
+        (answer) => String(answer.result_id) === String(result.id),
       ),
-
       monitoring_events: monitoringEvents.filter(
-        (event) =>
-          String(event.result_id) === String(result.id)
+        (event) => String(event.result_id) === String(result.id),
       ),
     }));
 
-    // 7. YAKUNIY JAVOB
+    let testStatus = "not_started";
+
+    if (detailedResults.length > 0) {
+      testStatus = "submitted";
+    } else if (session) {
+      const expiresAt = new Date(session.expires_at).getTime();
+
+      testStatus =
+        session.status === "expired" || Date.now() >= expiresAt
+          ? "expired"
+          : "in_progress";
+    }
 
     return res.json({
       success: true,
-
       student: {
         ...student,
         test_results: detailedResults,
         monitoring_events: monitoringEvents,
+        test_status: testStatus,
+        test_session: session || null,
       },
     });
-
   } catch (error) {
     console.error("GET STUDENT DETAILS ERROR:", error);
 
@@ -310,26 +341,23 @@ const getMonitoringEvents = async (req, res) => {
   try {
     const { data: events, error } = await supabase
       .from("test_monitoring_events")
-      .select(`
+      .select(
+        `
         id,
         result_id,
         student_id,
         event_type,
         at_seconds,
         created_at
-      `)
+      `,
+      )
       .order("created_at", { ascending: false })
       .limit(500);
 
-    if (error) {
-      console.error("GET MONITORING EVENTS ERROR:", error);
-      throw error;
-    }
+    if (error) throw error;
 
     const studentIds = [
-      ...new Set(
-        (events || []).map((event) => String(event.student_id))
-      ),
+      ...new Set((events || []).map((event) => String(event.student_id))),
     ];
 
     let students = [];
@@ -340,25 +368,17 @@ const getMonitoringEvents = async (req, res) => {
         .select("id, full_name, grade")
         .in("id", studentIds);
 
-      if (studentsError) {
-        console.error("MONITORING STUDENTS ERROR:", studentsError);
-        throw studentsError;
-      }
-
+      if (studentsError) throw studentsError;
       students = data || [];
     }
 
     const studentMap = new Map(
-      students.map((student) => [
-        String(student.id),
-        student,
-      ])
+      students.map((student) => [String(student.id), student]),
     );
 
     const monitoringEvents = (events || []).map((event) => ({
       ...event,
-      student:
-        studentMap.get(String(event.student_id)) || null,
+      student: studentMap.get(String(event.student_id)) || null,
     }));
 
     return res.json({
@@ -366,7 +386,6 @@ const getMonitoringEvents = async (req, res) => {
       count: monitoringEvents.length,
       events: monitoringEvents,
     });
-
   } catch (error) {
     console.error("GET MONITORING EVENTS ERROR:", error);
 
