@@ -19,7 +19,7 @@ import QuestionCard from "./QuestionCard";
 const TEST_DURATION = 1800;
 const MAX_MONITORING_EVENTS = 100;
 
-export default function TestSession({ student, questions }) {
+export default function TestSession({ student }) {
   const API_URL = import.meta.env.VITE_API_URL?.replace(/\/+$/, "");
 
   const storageKey = student?.id ? `winter_olympiad_test_${student.id}` : null;
@@ -33,6 +33,9 @@ export default function TestSession({ student, questions }) {
   const [restoring, setRestoring] = useState(true);
   const [started, setStarted] = useState(false);
   const [startedAt, setStartedAt] = useState(null);
+
+  // SAVOLLAR ENDI BACKENDDAN KELADI
+  const [serverQuestions, setServerQuestions] = useState([]);
 
   const [current, setCurrent] = useState(0);
   const [answers, setAnswers] = useState({});
@@ -51,6 +54,10 @@ export default function TestSession({ student, questions }) {
   const startedAtRef = useRef(null);
   const monitoringEventsRef = useRef([]);
   const currentRef = useRef(0);
+
+  // ==========================================
+  // LOCAL STORAGE
+  // ==========================================
 
   const saveLocal = (key, value) => {
     if (!key) return;
@@ -72,7 +79,24 @@ export default function TestSession({ student, questions }) {
   };
 
   // ==========================================
-  // SERVERDAN TEST SESSIYASINI OLISH
+  // AUTHORIZATION HEADER
+  // ==========================================
+
+  const getAuthHeaders = useCallback(() => {
+    if (!student?.token) {
+      throw new Error(
+        "Tizimga kirish ma'lumotlari topilmadi. Qayta tizimga kiring!",
+      );
+    }
+
+    return {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${student.token}`,
+    };
+  }, [student?.token]);
+
+  // ==========================================
+  // SERVERDAN TEST SESSIYASI VA SAVOLLARNI OLISH
   // ==========================================
 
   const requestSession = useCallback(async () => {
@@ -82,12 +106,8 @@ export default function TestSession({ student, questions }) {
 
     const response = await fetch(`${API_URL}/api/results/start`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        student_id: student.id,
-      }),
+      headers: getAuthHeaders(),
+      body: JSON.stringify({}),
     });
 
     const data = await response.json().catch(() => null);
@@ -96,13 +116,46 @@ export default function TestSession({ student, questions }) {
       const error = new Error(
         data?.message || "Test sessiyasini olishda xatolik!",
       );
+
       error.status = response.status;
       error.sessionStatus = data?.status;
+
       throw error;
     }
 
-    return data.session;
-  }, [student?.id, API_URL]);
+    // Backend savollarni ikki xil joylashuvdan qaytarishi mumkin.
+    // Ikkala formatni ham qabul qilamiz.
+    const session = data.session;
+
+    const questions = data.questions || session?.questions;
+
+    if (!session) {
+      throw new Error("Server test sessiyasini qaytarmadi!");
+    }
+
+    if (!Array.isArray(questions) || questions.length !== 20) {
+      throw new Error(
+        "Backenddan 20 ta test savoli kelmadi. Savollar bazasini tekshiring!",
+      );
+    }
+
+    const validQuestions = questions.every(
+      (question) =>
+        question &&
+        typeof question.question === "string" &&
+        Array.isArray(question.options) &&
+        question.options.length === 4,
+    );
+
+    if (!validQuestions) {
+      throw new Error("Backend qaytargan savollar formati noto'g'ri!");
+    }
+
+    return {
+      ...session,
+      questions,
+    };
+  }, [student?.id, API_URL, getAuthHeaders]);
 
   // ==========================================
   // TEST HOLATINI TIKLASH
@@ -139,6 +192,8 @@ export default function TestSession({ student, questions }) {
 
         if (cancelled) return;
 
+        const questions = session.questions;
+
         const serverStartedAt = new Date(session.started_at).getTime();
 
         const serverExpiresAt = new Date(session.expires_at).getTime();
@@ -157,6 +212,11 @@ export default function TestSession({ student, questions }) {
             ? saved.answers
             : {};
 
+        const savedCurrent = Math.min(
+          Math.max(0, Number(saved.current) || 0),
+          questions.length - 1,
+        );
+
         const remaining = Math.max(
           0,
           Math.ceil((serverExpiresAt - Date.now()) / 1000),
@@ -170,15 +230,12 @@ export default function TestSession({ student, questions }) {
 
         startedAtRef.current = serverStartedAt;
         answersRef.current = savedAnswers;
+        currentRef.current = savedCurrent;
 
+        setServerQuestions(questions);
         setStartedAt(serverStartedAt);
         setAnswers(savedAnswers);
-        setCurrent(
-          Math.min(
-            Math.max(0, Number(saved.current) || 0),
-            Math.max(0, questions.length - 1),
-          ),
-        );
+        setCurrent(savedCurrent);
         setSeconds(remaining);
         setStarted(true);
 
@@ -203,7 +260,9 @@ export default function TestSession({ student, questions }) {
           setSendError(error.message);
         }
       } finally {
-        if (!cancelled) setRestoring(false);
+        if (!cancelled) {
+          setRestoring(false);
+        }
       }
     };
 
@@ -212,7 +271,7 @@ export default function TestSession({ student, questions }) {
     return () => {
       cancelled = true;
     };
-  }, [storageKey, resultKey, monitoringKey, questions.length, requestSession]);
+  }, [storageKey, resultKey, monitoringKey, requestSession]);
 
   // ==========================================
   // TEST HOLATINI LOCAL SAQLASH
@@ -285,11 +344,13 @@ export default function TestSession({ student, questions }) {
     const handleFocus = () => recordEvent("window_focus");
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
+
     window.addEventListener("blur", handleBlur);
     window.addEventListener("focus", handleFocus);
 
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+
       window.removeEventListener("blur", handleBlur);
       window.removeEventListener("focus", handleFocus);
     };
@@ -317,6 +378,7 @@ export default function TestSession({ student, questions }) {
     };
 
     answersRef.current = updatedAnswers;
+
     setAnswers(updatedAnswers);
 
     saveLocal(storageKey, {
@@ -337,41 +399,25 @@ export default function TestSession({ student, questions }) {
       throw new Error("O'quvchi ID topilmadi!");
     }
 
-    if (!Array.isArray(questions) || questions.length !== 20) {
-      throw new Error("Test savollari noto'g'ri!");
+    if (!Array.isArray(serverQuestions) || serverQuestions.length !== 20) {
+      throw new Error("Test savollari yuklanmagan!");
     }
 
     if (!API_URL) {
       throw new Error("Backend manzili topilmadi!");
     }
 
-    const finalAnswers = questions.map((_, index) =>
+    const finalAnswers = serverQuestions.map((_, index) =>
       answersRef.current[index] !== undefined
         ? answersRef.current[index]
         : null,
     );
 
-    const safeQuestions = questions.map((question) => ({
-      question: question.question,
-      options: question.options,
-      diagram: question.diagram || null,
-    }));
-
-    const elapsed = Math.min(
-      TEST_DURATION,
-      Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000)),
-    );
-
     const response = await fetch(`${API_URL}/api/results/submit`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers: getAuthHeaders(),
       body: JSON.stringify({
-        student_id: student.id,
         answers: finalAnswers,
-        questions: safeQuestions,
-        duration_seconds: elapsed,
         monitoring_events: monitoringEventsRef.current,
       }),
     });
@@ -380,12 +426,15 @@ export default function TestSession({ student, questions }) {
 
     if (!response.ok || !data?.success) {
       const error = new Error(data?.message || "Natijani yuborishda xatolik!");
+
       error.sessionStatus = data?.status;
+      error.status = response.status;
+
       throw error;
     }
 
     return data;
-  }, [student, questions, API_URL]);
+  }, [student?.id, serverQuestions, API_URL, getAuthHeaders]);
 
   // ==========================================
   // TESTNI YAKUNLASH
@@ -397,6 +446,7 @@ export default function TestSession({ student, questions }) {
     }
 
     finishLock.current = true;
+
     setFinished(true);
     setShowConfirm(false);
     setSending(true);
@@ -420,8 +470,13 @@ export default function TestSession({ student, questions }) {
         resultId: data.result?.id || null,
       });
 
-      if (storageKey) localStorage.removeItem(storageKey);
-      if (monitoringKey) localStorage.removeItem(monitoringKey);
+      if (storageKey) {
+        localStorage.removeItem(storageKey);
+      }
+
+      if (monitoringKey) {
+        localStorage.removeItem(monitoringKey);
+      }
     } catch (error) {
       console.error("SUBMIT ERROR:", error);
 
@@ -430,6 +485,7 @@ export default function TestSession({ student, questions }) {
       }
 
       setSendError(error.message || "Natijani yuborishda xatolik!");
+
       finishLock.current = false;
     } finally {
       setSending(false);
@@ -441,7 +497,9 @@ export default function TestSession({ student, questions }) {
   // ==========================================
 
   useEffect(() => {
-    if (!started || finished || !startedAt) return;
+    if (!started || finished || !startedAt) {
+      return;
+    }
 
     const update = () => {
       const elapsed = Math.floor((Date.now() - startedAt) / 1000);
@@ -471,13 +529,8 @@ export default function TestSession({ student, questions }) {
   // ==========================================
 
   const handleStart = async () => {
-    if (!student?.id || !storageKey) {
-      setSendError("O'quvchi ma'lumotlari topilmadi!");
-      return;
-    }
-
-    if (!Array.isArray(questions) || questions.length !== 20) {
-      setSendError("Test savollari noto'g'ri yuklangan!");
+    if (!student?.id || !student?.token || !storageKey) {
+      setSendError("O'quvchi ma'lumotlari topilmadi. Qayta tizimga kiring!");
       return;
     }
 
@@ -486,6 +539,8 @@ export default function TestSession({ student, questions }) {
 
     try {
       const session = await requestSession();
+
+      const questions = session.questions;
 
       const serverStartedAt = new Date(session.started_at).getTime();
 
@@ -514,6 +569,7 @@ export default function TestSession({ student, questions }) {
       currentRef.current = 0;
       monitoringEventsRef.current = [];
 
+      setServerQuestions(questions);
       setStartedAt(serverStartedAt);
       setAnswers({});
       setCurrent(0);
@@ -541,11 +597,16 @@ export default function TestSession({ student, questions }) {
       setStarted(true);
     } catch (error) {
       console.error("START TEST ERROR:", error);
+
       setSendError(error.message || "Testni boshlashda xatolik!");
     } finally {
       setSending(false);
     }
   };
+
+  // ==========================================
+  // SAVOLLAR ORASIDA O'TISH
+  // ==========================================
 
   const changeCurrent = (value) => {
     currentRef.current = value;
@@ -564,6 +625,7 @@ export default function TestSession({ student, questions }) {
             size={36}
             className="mx-auto animate-spin text-blue-600"
           />
+
           <p className="mt-4 text-sm font-semibold text-slate-600">
             Test holati tiklanmoqda...
           </p>
@@ -690,7 +752,21 @@ export default function TestSession({ student, questions }) {
   // TEST INTERFEYSI
   // ==========================================
 
-  const question = questions[current];
+  const question = serverQuestions[current];
+
+  if (!question) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f1f3f9] p-5">
+        <div className="text-center">
+          <AlertTriangle size={40} className="mx-auto mb-4 text-red-500" />
+
+          <p className="font-semibold text-slate-700">
+            Test savollarini yuklashda xatolik yuz berdi.
+          </p>
+        </div>
+      </main>
+    );
+  }
 
   const answeredCount = Object.keys(answers).filter(
     (key) => answers[key] !== undefined && answers[key] !== null,
@@ -702,7 +778,7 @@ export default function TestSession({ student, questions }) {
         <TestHeader
           student={student}
           currentQuestion={current + 1}
-          totalQuestions={questions.length}
+          totalQuestions={serverQuestions.length}
         />
 
         <div className="grid gap-4 md:grid-cols-[1fr_220px]">
@@ -725,7 +801,7 @@ export default function TestSession({ student, questions }) {
                 Oldingi
               </button>
 
-              {current === questions.length - 1 ? (
+              {current === serverQuestions.length - 1 ? (
                 <button
                   type="button"
                   onClick={() => setShowConfirm(true)}
@@ -738,7 +814,9 @@ export default function TestSession({ student, questions }) {
                 <button
                   type="button"
                   onClick={() =>
-                    changeCurrent(Math.min(questions.length - 1, current + 1))
+                    changeCurrent(
+                      Math.min(serverQuestions.length - 1, current + 1),
+                    )
                   }
                   className="flex items-center gap-2 rounded-xl bg-[#5868bd] px-5 py-3 text-sm font-semibold text-white"
                 >
@@ -758,10 +836,10 @@ export default function TestSession({ student, questions }) {
               </h3>
 
               <div className="grid grid-cols-5 gap-2">
-                {questions.map((q, index) => (
+                {serverQuestions.map((q, index) => (
                   <button
                     type="button"
-                    key={q.id ?? index}
+                    key={index}
                     onClick={() => changeCurrent(index)}
                     className={`flex aspect-square items-center justify-center rounded-lg text-xs font-bold ${
                       current === index
@@ -779,8 +857,9 @@ export default function TestSession({ student, questions }) {
 
               <div className="mt-5 border-t border-slate-100 pt-4">
                 <p className="text-xs text-slate-500">Javob berilgan:</p>
+
                 <p className="mt-1 text-xl font-bold text-slate-800">
-                  {answeredCount}/{questions.length}
+                  {answeredCount}/{serverQuestions.length}
                 </p>
               </div>
             </div>
@@ -807,7 +886,7 @@ export default function TestSession({ student, questions }) {
 
             <p className="mt-2 text-sm leading-6 text-slate-500">
               {answeredCount} ta savolga javob berdingiz. Javobsiz savollar:{" "}
-              {questions.length - answeredCount} ta.
+              {serverQuestions.length - answeredCount} ta.
             </p>
 
             <div className="mt-6 flex gap-3">

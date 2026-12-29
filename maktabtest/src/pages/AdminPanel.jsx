@@ -1,6 +1,6 @@
 import katex from "katex";
 import "katex/dist/katex.min.css";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   ShieldCheck,
@@ -12,7 +12,7 @@ import {
   CheckCircle2,
   XCircle,
   MinusCircle,
-  ChevronLeft,
+  ChevronRight,
   LoaderCircle,
   AlertCircle,
   Trophy,
@@ -26,16 +26,13 @@ import {
   GraduationCap,
   Menu,
   X,
-  ChartNoAxesColumnIncreasing,
-  CalendarDays,
   ArrowUpRight,
   ClipboardList,
-  Filter,
   Monitor,
-  BookMarked,
   Phone,
-  ChevronRight,
   CircleUserRound,
+  CalendarDays,
+  Filter,
 } from "lucide-react";
 
 // ==========================================
@@ -78,6 +75,50 @@ const getEventName = (type) =>
     window_blur: "Oyna fokusdan chiqdi",
     window_focus: "Oyna fokusga qaytdi",
   })[type] || "Noma'lum hodisa";
+
+const getStudentStatus = (student, monitoringEvents = []) => {
+  const hasResult = (student.test_results || []).length > 0;
+  if (hasResult) {
+    return {
+      key: "completed",
+      label: "Topshirgan",
+      className: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    };
+  }
+
+  const backendActive =
+    student.test_status === "in_progress" ||
+    student.is_testing === true ||
+    student.started_test === true ||
+    Boolean(student.test_started_at);
+
+  const hasMonitoring = monitoringEvents.some(
+    (event) =>
+      event.student_id === student.id ||
+      event.student?.id === student.id ||
+      (student.full_name &&
+        event.student?.full_name === student.full_name &&
+        String(event.student?.grade) === String(student.grade)),
+  );
+
+  if (backendActive || hasMonitoring) {
+    return {
+      key: "in_progress",
+      label: "Testda",
+      className: "border-[#2E416B]/25 bg-[#2E416B]/[0.08] text-[#2E416B]",
+    };
+  }
+
+  return {
+    key: "registered",
+    label: "Ro'yxatdan o'tgan",
+    className: "border-amber-200 bg-amber-50 text-amber-700",
+  };
+};
+
+// ==========================================
+// MATH TEXT
+// ==========================================
 
 function MathText({ text }) {
   if (text === undefined || text === null || text === "") return null;
@@ -139,47 +180,83 @@ function MathText({ text }) {
 }
 
 // ==========================================
-// STAT CARD
+// REUSABLE COMPONENTS
 // ==========================================
 
-function StatCard({ title, value, subtitle, icon: Icon, color = "blue" }) {
-  const styles = {
-    blue: "bg-blue-50 text-blue-700",
-    green: "bg-emerald-50 text-emerald-700",
-    amber: "bg-amber-50 text-amber-700",
-    navy: "bg-slate-100 text-slate-700",
+function StatCard({ title, value, subtitle, icon: Icon, variant = "default" }) {
+  const iconStyles = {
+    default: "bg-[#2E416B]/[0.08] text-[#2E416B]",
+    success: "bg-emerald-50 text-emerald-700",
+    warning: "bg-amber-50 text-amber-700",
+    danger: "bg-red-50 text-red-700",
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-slate-500">{title}</p>
-        <div className={`rounded-xl p-3 ${styles[color]}`}>
-          <Icon size={20} />
+    <div className="rounded-2xl border border-slate-200/90 border-t-4 border-t-[#2E416B] bg-white p-5 transition-colors hover:border-slate-300">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            {title}
+          </p>
+          <p className="mt-2.5 text-3xl font-bold tracking-tight text-[#2E416B]">
+            {value}
+          </p>
+        </div>
+
+        <div
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+            iconStyles[variant] || iconStyles.default
+          }`}
+        >
+          <Icon size={19} strokeWidth={1.9} />
         </div>
       </div>
-      <p className="mt-5 text-3xl font-bold tracking-tight text-slate-900">
-        {value}
-      </p>
-      <p className="mt-1 text-xs text-slate-400">{subtitle}</p>
+
+      {subtitle && <p className="mt-2.5 text-xs text-slate-400">{subtitle}</p>}
     </div>
   );
 }
 
-// ==========================================
-// SECTION TITLE
-// ==========================================
-
 function SectionTitle({ title, description, action }) {
   return (
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h2 className="text-xl font-bold tracking-tight text-slate-900">
+        <h2 className="text-lg font-bold tracking-tight text-[#2E416B]">
           {title}
         </h2>
-        <p className="mt-1 text-sm text-slate-500">{description}</p>
+        {description && (
+          <p className="mt-0.5 text-sm text-slate-500">{description}</p>
+        )}
       </div>
+
       {action}
+    </div>
+  );
+}
+
+function EmptyState({ icon: Icon = BookOpen, title, description }) {
+  return (
+    <div className="flex flex-col items-center justify-center px-5 py-12 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
+        <Icon size={22} strokeWidth={1.75} />
+      </div>
+
+      <p className="mt-3.5 text-sm font-semibold text-slate-700">{title}</p>
+
+      {description && (
+        <p className="mt-1 max-w-sm text-xs leading-5 text-slate-400">
+          {description}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function LoadingState({ text = "Yuklanmoqda..." }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-20 text-slate-400">
+      <LoaderCircle size={28} className="animate-spin text-[#2E416B]" />
+      <p className="mt-3 text-sm font-medium">{text}</p>
     </div>
   );
 }
@@ -196,6 +273,7 @@ export default function AdminPanel() {
   const [password, setPassword] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState("");
+  const pinInputRef = useRef(null);
 
   const [students, setStudents] = useState([]);
   const [monitoringEvents, setMonitoringEvents] = useState([]);
@@ -220,10 +298,11 @@ export default function AdminPanel() {
   // ==========================================
 
   const handleLogin = async (e) => {
-    e.preventDefault();
+    e?.preventDefault();
 
     if (password.length !== PIN_LENGTH) {
       setLoginError("6 xonali PIN-kodni to'liq kiriting.");
+      pinInputRef.current?.focus();
       return;
     }
 
@@ -231,7 +310,9 @@ export default function AdminPanel() {
     setLoginError("");
 
     try {
-      if (!API_URL) throw new Error("VITE_API_URL sozlamasi topilmadi.");
+      if (!API_URL) {
+        throw new Error("VITE_API_URL sozlamasi topilmadi.");
+      }
 
       const response = await fetch(`${API_URL}/login`, {
         method: "POST",
@@ -251,12 +332,16 @@ export default function AdminPanel() {
     } catch (error) {
       setLoginError(error.message);
       setPassword("");
+      pinInputRef.current?.focus();
     } finally {
       setLoginLoading(false);
     }
   };
 
-  // RAQAMLI PIN-KLAVIATURA
+  // ==========================================
+  // PIN KEYPAD (MOBILE ONLY)
+  // ==========================================
+
   const handlePinKey = (key) => {
     setLoginError("");
 
@@ -275,9 +360,21 @@ export default function AdminPanel() {
     );
   };
 
+  useEffect(() => {
+    if (!token) {
+      pinInputRef.current?.focus();
+    }
+  }, [token]);
+
+  // ==========================================
+  // ADMIN FETCH
+  // ==========================================
+
   const adminFetch = async (url) => {
     const response = await fetch(url, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
     });
 
     const data = await response.json().catch(() => null);
@@ -336,6 +433,10 @@ export default function AdminPanel() {
     if (token) refreshAll();
   }, [token]);
 
+  // ==========================================
+  // STUDENT DETAILS
+  // ==========================================
+
   const openStudent = async (id) => {
     setSelectedStudent(null);
     setDetailError("");
@@ -351,19 +452,39 @@ export default function AdminPanel() {
     }
   };
 
+  const closeStudent = () => {
+    setSelectedStudent(null);
+    setDetailError("");
+    setDetailLoading(false);
+  };
+
+  // ==========================================
+  // LOGOUT
+  // ==========================================
+
   const logout = () => {
     sessionStorage.removeItem("adminToken");
+
     setToken("");
     setPassword("");
     setStudents([]);
     setMonitoringEvents([]);
     setSelectedStudent(null);
     setActivePage("dashboard");
+    setSidebarOpen(false);
   };
 
   // ==========================================
-  // STATISTICS
+  // STATISTICS & STATUSES
   // ==========================================
+
+  const studentStatuses = useMemo(() => {
+    const map = new Map();
+    for (const student of students) {
+      map.set(student.id, getStudentStatus(student, monitoringEvents));
+    }
+    return map;
+  }, [students, monitoringEvents]);
 
   const allResults = useMemo(
     () => students.flatMap((student) => student.test_results || []),
@@ -374,10 +495,16 @@ export default function AdminPanel() {
   const totalTests = allResults.length;
 
   const completedStudents = students.filter(
-    (student) => (student.test_results || []).length > 0,
+    (student) => studentStatuses.get(student.id)?.key === "completed",
   ).length;
 
-  const notStartedStudents = totalStudents - completedStudents;
+  const inProgressStudents = students.filter(
+    (student) => studentStatuses.get(student.id)?.key === "in_progress",
+  ).length;
+
+  const registeredOnlyStudents = students.filter(
+    (student) => studentStatuses.get(student.id)?.key === "registered",
+  ).length;
 
   const participationRate = totalStudents
     ? Math.round((completedStudents / totalStudents) * 100)
@@ -407,6 +534,10 @@ export default function AdminPanel() {
     ? Math.round((totalCorrect / totalQuestions) * 100)
     : 0;
 
+  // ==========================================
+  // GROUP STATISTICS
+  // ==========================================
+
   const groupStatistics = [
     { name: "1–4-sinflar", min: 1, max: 4 },
     { name: "5–8-sinflar", min: 5, max: 8 },
@@ -418,26 +549,44 @@ export default function AdminPanel() {
     });
 
     const completed = groupStudents.filter(
-      (student) => (student.test_results || []).length > 0,
+      (student) => studentStatuses.get(student.id)?.key === "completed",
+    ).length;
+
+    const inProgress = groupStudents.filter(
+      (student) => studentStatuses.get(student.id)?.key === "in_progress",
+    ).length;
+
+    const registeredOnly = groupStudents.filter(
+      (student) => studentStatuses.get(student.id)?.key === "registered",
     ).length;
 
     return {
       ...group,
       total: groupStudents.length,
       completed,
-      pending: groupStudents.length - completed,
+      inProgress,
+      registeredOnly,
       percentage: groupStudents.length
         ? Math.round((completed / groupStudents.length) * 100)
         : 0,
     };
   });
 
+  // ==========================================
+  // SUBJECT STATISTICS
+  // ==========================================
+
   const subjectStatistics = Object.values(
     allResults.reduce((acc, result) => {
       const name = result.subjects?.name || "Noma'lum fan";
 
       if (!acc[name]) {
-        acc[name] = { name, tests: 0, correct: 0, questions: 0 };
+        acc[name] = {
+          name,
+          tests: 0,
+          correct: 0,
+          questions: 0,
+        };
       }
 
       acc[name].tests += 1;
@@ -452,6 +601,10 @@ export default function AdminPanel() {
       ? Math.round((subject.correct / subject.questions) * 100)
       : 0,
   }));
+
+  // ==========================================
+  // MONITORING STATISTICS
+  // ==========================================
 
   const hiddenTabCount = monitoringEvents.filter(
     (event) => event.event_type === "tab_hidden",
@@ -478,19 +631,15 @@ export default function AdminPanel() {
       const matchesGrade =
         gradeFilter === "all" || String(student.grade) === gradeFilter;
 
-      const hasResult = (student.test_results || []).length > 0;
-
-      const matchesTest =
-        testFilter === "all" ||
-        (testFilter === "completed" && hasResult) ||
-        (testFilter === "pending" && !hasResult);
+      const statusKey = studentStatuses.get(student.id)?.key || "registered";
+      const matchesTest = testFilter === "all" || statusKey === testFilter;
 
       return matchesSearch && matchesGrade && matchesTest;
     });
-  }, [students, search, gradeFilter, testFilter]);
+  }, [students, search, gradeFilter, testFilter, studentStatuses]);
 
   // ==========================================
-  // UI HELPERS
+  // NAVIGATION
   // ==========================================
 
   const navigate = (page) => {
@@ -505,138 +654,148 @@ export default function AdminPanel() {
     { id: "results", label: "Natijalar", icon: Trophy },
   ];
 
+  const currentPage = navItems.find((item) => item.id === activePage);
+
   const eventBadge = (type) => {
     const warning = type === "tab_hidden" || type === "window_blur";
-
     return warning
-      ? "bg-amber-50 text-amber-700 border-amber-100"
-      : "bg-blue-50 text-blue-700 border-blue-100";
+      ? "border-amber-200 bg-amber-50 text-amber-700"
+      : "border-[#2E416B]/15 bg-[#2E416B]/[0.06] text-[#2E416B]";
   };
 
   // ==========================================
-  // PREMIUM ADMIN LOGIN
+  // LOGIN SCREEN (SPLIT DESIGN + MOBILE KEYPAD)
   // ==========================================
 
   if (!token) {
     return (
-      <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#071a32] px-4 py-10">
-        <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-blue-500/20 blur-[110px]" />
-        <div className="pointer-events-none absolute -bottom-40 -right-24 h-[440px] w-[440px] rounded-full bg-cyan-400/10 blur-[120px]" />
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.055]"
-          style={{
-            backgroundImage:
-              "linear-gradient(rgba(255,255,255,.2) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.2) 1px, transparent 1px)",
-            backgroundSize: "44px 44px",
-          }}
-        />
-
-        <div className="relative z-10 w-full max-w-[430px]">
-          <div className="mb-7 text-center">
-            <div className="mx-auto mb-5 flex h-[68px] w-[68px] items-center justify-center rounded-[22px] border border-white/15 bg-white/10 text-white shadow-2xl shadow-blue-950/40 backdrop-blur-xl">
-              <ShieldCheck size={34} strokeWidth={1.7} />
+      <main className="flex min-h-screen flex-col bg-white lg:grid lg:grid-cols-12">
+        <section className="flex flex-col justify-between bg-[#2E416B] px-6 py-7 text-white lg:col-span-5 lg:px-12 lg:py-12">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-[#2E416B]">
+              <ShieldCheck size={24} strokeWidth={1.9} />
             </div>
-            <p className="text-[10px] font-bold tracking-[4px] text-blue-300">
-              WINTER OLYMPIAD 2026
+            <div>
+              <p className="text-sm font-bold tracking-wide">WINTER OLYMPIAD</p>
+              <p className="text-[10px] font-medium tracking-[2.2px] text-white/65">
+                2026 · ADMIN PANEL
+              </p>
+            </div>
+          </div>
+
+          <div className="hidden lg:block">
+            <p className="text-xs font-semibold uppercase tracking-[2.5px] text-white/60">
+              Boshqaruv tizimi
             </p>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight text-white">
-              Admin panel
+            <h1 className="mt-3 text-4xl font-bold leading-tight tracking-tight">
+              Olimpiada nazorati va natijalar markazi
             </h1>
-            <p className="mt-2 text-sm text-blue-100/60">
-              Boshqaruv tizimiga xavfsiz kirish
+            <p className="mt-4 max-w-md text-sm leading-7 text-white/75">
+              Ro'yxatdan o'tgan o'quvchilar, test urinishlari, fanlar kesimidagi
+              ko'rsatkichlar va brauzer monitoringini yagona panelda boshqaring.
             </p>
           </div>
 
-          <div className="overflow-hidden rounded-[28px] border border-white/15 bg-white/[0.09] shadow-2xl shadow-black/30 backdrop-blur-2xl">
-            <div className="p-6 sm:p-8">
-              <div className="mb-6 flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-400/15 text-blue-200">
-                  <LockKeyhole size={19} />
-                </div>
-                <div>
-                  <h2 className="text-sm font-semibold text-white">
-                    Administrator tasdiqlashi
-                  </h2>
-                  <p className="mt-1 text-xs text-blue-100/50">
-                    Maxfiy PIN-kodni kiriting
-                  </p>
-                </div>
+          <div className="hidden items-center justify-between border-t border-white/15 pt-5 text-xs text-white/60 lg:flex">
+            <span>PIN autentifikatsiya</span>
+            <span>6 xonali kod</span>
+          </div>
+        </section>
+
+        <section className="flex flex-1 items-center justify-center bg-[#f6f8fb] px-4 py-8 lg:col-span-7 lg:bg-white lg:px-12">
+          <div className="w-full max-w-[400px] rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8 lg:border-0 lg:p-0 lg:shadow-none">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2E416B]/[0.08] text-[#2E416B]">
+                <LockKeyhole size={19} />
               </div>
+              <div>
+                <h2 className="text-xl font-bold tracking-tight text-[#2E416B]">
+                  Tizimga kirish
+                </h2>
+                <p className="text-xs text-slate-500">
+                  6 xonali administrator PIN-kodini kiriting
+                </p>
+              </div>
+            </div>
 
-              <form onSubmit={handleLogin}>
-                <label className="mb-3 block text-[11px] font-bold tracking-[2px] text-blue-100/70">
-                  6 XONALI PIN-KOD
-                </label>
+            <form onSubmit={handleLogin} className="mt-7">
+              <input
+                ref={pinInputRef}
+                type="password"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={password}
+                onChange={(e) => {
+                  setPassword(
+                    e.target.value.replace(/\D/g, "").slice(0, PIN_LENGTH),
+                  );
+                  setLoginError("");
+                }}
+                aria-label="6 xonali PIN-kod"
+                className="sr-only"
+              />
 
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(
-                      e.target.value.replace(/\D/g, "").slice(0, PIN_LENGTH),
-                    );
-                    setLoginError("");
-                  }}
-                  aria-label="6 xonali PIN-kod"
-                  className="sr-only"
-                />
+              <button
+                type="button"
+                onClick={() => pinInputRef.current?.focus()}
+                className="grid w-full grid-cols-6 gap-2 text-center"
+                aria-label={`PIN maydoni, ${password.length} ta raqam kiritildi`}
+              >
+                {Array.from({ length: PIN_LENGTH }).map((_, index) => {
+                  const filled = password.length > index;
+                  const current = password.length === index;
 
-                <div
-                  className="flex justify-center gap-2.5 rounded-2xl border border-white/10 bg-[#071a32]/55 px-3 py-4 sm:gap-3"
-                  aria-label={`${password.length} ta raqam kiritildi`}
-                >
-                  {Array.from({ length: PIN_LENGTH }).map((_, index) => (
-                    <div
+                  return (
+                    <span
                       key={index}
-                      className={`flex h-11 w-9 items-center justify-center rounded-xl border text-xl font-bold transition-all duration-200 sm:h-12 sm:w-10 ${
-                        password.length > index
-                          ? "border-blue-300/70 bg-blue-400/15 text-white shadow-[0_0_18px_rgba(96,165,250,0.12)]"
-                          : "border-white/10 bg-white/[0.04] text-white/30"
+                      className={`flex h-13 items-center justify-center rounded-xl border text-lg font-bold transition ${
+                        filled
+                          ? "border-[#2E416B] bg-[#2E416B] text-white"
+                          : current
+                            ? "border-[#2E416B] bg-white text-[#2E416B] ring-2 ring-[#2E416B]/15"
+                            : "border-slate-200 bg-slate-50 text-slate-300"
                       }`}
                     >
-                      {password.length > index ? "•" : ""}
-                    </div>
-                  ))}
-                </div>
+                      {filled ? "•" : ""}
+                    </span>
+                  );
+                })}
+              </button>
 
-                <div className="mt-4 grid grid-cols-6 gap-2">
-                  {Array.from({ length: PIN_LENGTH }).map((_, index) => (
-                    <div
-                      key={index}
-                      className={`h-1 rounded-full transition-all duration-300 ${
-                        password.length > index
-                          ? "bg-blue-300 shadow-[0_0_9px_rgba(147,197,253,0.55)]"
-                          : "bg-white/15"
-                      }`}
-                    />
-                  ))}
-                </div>
+              <p className="mt-3 hidden text-center text-xs text-slate-400 md:block">
+                Klaviatura orqali 6 ta raqamni tering va Enter bosing.
+              </p>
 
-                <div className="mx-auto mt-5 grid max-w-[310px] grid-cols-3 gap-2.5">
-                  {[
-                    "1",
-                    "2",
-                    "3",
-                    "4",
-                    "5",
-                    "6",
-                    "7",
-                    "8",
-                    "9",
-                    "clear",
-                    "0",
-                    "backspace",
-                  ].map((key) => (
+              {loginError && (
+                <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                  <AlertCircle size={15} className="mt-0.5 shrink-0" />
+                  <span>{loginError}</span>
+                </div>
+              )}
+
+              <div className="mt-5 grid grid-cols-3 gap-2.5 md:hidden">
+                {[
+                  "1",
+                  "2",
+                  "3",
+                  "4",
+                  "5",
+                  "6",
+                  "7",
+                  "8",
+                  "9",
+                  "clear",
+                  "0",
+                  "backspace",
+                ].map((key) => {
+                  const isAction = key === "clear" || key === "backspace";
+                  return (
                     <button
                       key={key}
                       type="button"
                       disabled={
                         loginLoading ||
-                        (key !== "clear" &&
-                          key !== "backspace" &&
-                          password.length >= PIN_LENGTH)
+                        (!isAction && password.length >= PIN_LENGTH)
                       }
                       onClick={() => handlePinKey(key)}
                       aria-label={
@@ -646,62 +805,46 @@ export default function AdminPanel() {
                             ? "Oxirgi raqamni o'chirish"
                             : `Raqam ${key}`
                       }
-                      className="flex h-12 items-center justify-center rounded-xl border border-white/10 bg-white/[0.055] text-lg font-semibold text-white/90 transition hover:border-blue-300/35 hover:bg-blue-300/10 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-35 sm:h-[50px]"
+                      className={`flex h-12 items-center justify-center rounded-xl border text-base font-semibold transition active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 ${
+                        isAction
+                          ? "border-transparent bg-slate-100 text-slate-600 hover:bg-slate-200"
+                          : "border-slate-200 bg-white text-[#2E416B] hover:border-[#2E416B]/40"
+                      }`}
                     >
                       {key === "clear" ? (
-                        <span className="text-[10px] font-bold tracking-wide text-blue-100/70">
+                        <span className="text-[10px] font-bold tracking-wider">
                           TOZALASH
                         </span>
                       ) : key === "backspace" ? (
-                        <Delete size={19} className="text-blue-100/80" />
+                        <Delete size={19} />
                       ) : (
                         key
                       )}
                     </button>
-                  ))}
-                </div>
-
-                {loginError && (
-                  <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-red-300/20 bg-red-400/10 p-3.5 text-sm text-red-200">
-                    <AlertCircle size={18} className="mt-0.5 shrink-0" />
-                    <span>{loginError}</span>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={loginLoading || password.length !== PIN_LENGTH}
-                  className="mt-6 flex h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-white font-bold text-[#102b4b] shadow-lg shadow-black/10 transition-all duration-300 hover:-translate-y-0.5 hover:bg-blue-50 hover:shadow-blue-300/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0"
-                >
-                  {loginLoading ? (
-                    <>
-                      <LoaderCircle size={19} className="animate-spin" />
-                      Tekshirilmoqda...
-                    </>
-                  ) : (
-                    <>
-                      <ShieldCheck size={19} />
-                      TIZIMGA KIRISH
-                    </>
-                  )}
-                </button>
-              </form>
-            </div>
-
-            <div className="border-t border-white/10 bg-white/[0.035] px-6 py-4">
-              <div className="flex items-center justify-center gap-2">
-                <LockKeyhole size={12} className="text-blue-200/50" />
-                <p className="text-[9px] font-semibold tracking-[2px] text-blue-100/45">
-                  PROTECTED ADMINISTRATION SYSTEM
-                </p>
+                  );
+                })}
               </div>
-            </div>
-          </div>
 
-          <p className="mt-6 text-center text-[11px] text-blue-100/35">
-            WINTER OLYMPIAD 2026 · ADMINISTRATION
-          </p>
-        </div>
+              <button
+                type="submit"
+                disabled={loginLoading || password.length !== PIN_LENGTH}
+                className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#2E416B] text-sm font-bold text-white transition hover:bg-[#233355] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {loginLoading ? (
+                  <>
+                    <LoaderCircle size={18} className="animate-spin" />
+                    Tekshirilmoqda...
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck size={18} />
+                    Davom etish
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
+        </section>
       </main>
     );
   }
@@ -716,36 +859,42 @@ export default function AdminPanel() {
         <button
           aria-label="Menyuni yopish"
           onClick={() => setSidebarOpen(false)}
-          className="fixed inset-0 z-40 bg-slate-950/40 lg:hidden"
+          className="fixed inset-0 z-40 bg-[#2E416B]/45 backdrop-blur-[2px] lg:hidden"
         />
       )}
 
+      {/* SIDEBAR */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col bg-[#142746] text-white transition-transform duration-300 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-[264px] flex-col bg-[#2E416B] text-white transition-transform duration-200 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         } lg:translate-x-0`}
       >
-        <div className="flex h-[78px] items-center gap-3 border-b border-white/10 px-6">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[#142746]">
-            <ShieldCheck size={23} />
+        <div className="flex h-[76px] shrink-0 items-center gap-3 border-b border-white/10 px-5">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[#2E416B]">
+            <ShieldCheck size={22} strokeWidth={1.9} />
           </div>
-          <div>
-            <p className="text-sm font-bold tracking-wide">WINTER OLYMPIAD</p>
-            <p className="mt-0.5 text-[10px] tracking-[2px] text-blue-200">
-              ADMINISTRATION
+
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold tracking-wide text-white">
+              WINTER OLYMPIAD
+            </p>
+            <p className="text-[10px] font-medium tracking-[2px] text-white/60">
+              ADMIN PANEL
             </p>
           </div>
+
           <button
             onClick={() => setSidebarOpen(false)}
-            className="ml-auto rounded-lg p-2 text-blue-100 lg:hidden"
+            className="ml-auto rounded-lg p-1.5 text-white/75 hover:bg-white/10 lg:hidden"
+            aria-label="Menyuni yopish"
           >
             <X size={19} />
           </button>
         </div>
 
-        <div className="px-5 pt-7">
-          <p className="mb-3 px-3 text-[10px] font-bold tracking-[2px] text-blue-300/60">
-            ASOSIY MENYU
+        <div className="px-4 pt-6">
+          <p className="mb-2.5 px-3 text-[10px] font-semibold tracking-[2px] text-white/45">
+            MENYU
           </p>
 
           <nav className="space-y-1">
@@ -759,241 +908,243 @@ export default function AdminPanel() {
                   onClick={() => navigate(item.id)}
                   className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm font-medium transition ${
                     active
-                      ? "bg-white text-[#142746] shadow-lg"
-                      : "text-blue-100/80 hover:bg-white/10 hover:text-white"
+                      ? "bg-white font-semibold text-[#2E416B]"
+                      : "text-white/80 hover:bg-white/10 hover:text-white"
                   }`}
                 >
-                  <Icon size={19} />
-                  {item.label}
-                  {active && <ChevronRight size={16} className="ml-auto" />}
+                  <Icon
+                    size={18}
+                    strokeWidth={active ? 2.1 : 1.8}
+                    className="shrink-0"
+                  />
+                  <span>{item.label}</span>
+                  {active && <ChevronRight size={15} className="ml-auto" />}
                 </button>
               );
             })}
           </nav>
         </div>
 
-        <div className="mt-auto p-5">
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-            <div className="flex items-center gap-2">
-              <div className="h-2 w-2 rounded-full bg-emerald-400" />
-              <p className="text-xs font-semibold text-emerald-200">
-                Tizim faol
-              </p>
-            </div>
-            <p className="mt-2 text-[11px] leading-5 text-blue-100/60">
-              WINTER OLYMPIAD 2026 boshqaruv tizimi.
-            </p>
+        <div className="mt-auto border-t border-white/10 p-4">
+          <div className="mb-3 flex items-center gap-2.5 rounded-xl bg-white/[0.08] px-3.5 py-2.5">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            <span className="text-xs font-medium text-white/90">
+              Tizim faol holatda
+            </span>
           </div>
 
           <button
             onClick={logout}
-            className="mt-4 flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium text-blue-100/80 transition hover:bg-red-500/15 hover:text-red-200"
+            className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-white/80 transition hover:bg-white/10 hover:text-white"
           >
-            <LogOut size={19} />
+            <LogOut size={17} />
             Tizimdan chiqish
           </button>
         </div>
       </aside>
 
-      <div className="min-h-screen lg:ml-[260px]">
-        <header className="sticky top-0 z-30 flex h-[78px] items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-7">
-          <div className="flex items-center gap-3">
+      {/* CONTENT WRAPPER */}
+      <div className="min-h-screen lg:ml-[264px]">
+        {/* HEADER */}
+        <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-7">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               onClick={() => setSidebarOpen(true)}
-              className="rounded-xl border border-slate-200 p-2.5 text-slate-600 lg:hidden"
+              className="rounded-xl border border-slate-200 p-2 text-[#2E416B] transition hover:bg-slate-50 lg:hidden"
+              aria-label="Menyuni ochish"
             >
               <Menu size={20} />
             </button>
 
-            <div>
+            <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-[1.5px] text-slate-400">
-                Administrator /{" "}
-                {navItems.find((x) => x.id === activePage)?.label}
+                Administrator
               </p>
-              <h1 className="mt-0.5 text-base font-bold text-slate-900">
-                {navItems.find((x) => x.id === activePage)?.label}
+              <h1 className="truncate text-lg font-bold text-[#2E416B]">
+                {currentPage?.label}
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-4">
+          <div className="flex shrink-0 items-center gap-3">
             <button
               onClick={refreshAll}
               disabled={loading}
-              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 sm:px-4 sm:text-sm"
+              className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-[#2E416B] transition hover:border-[#2E416B]/40 hover:bg-[#2E416B]/[0.04] disabled:opacity-50"
             >
-              <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+              <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
               <span className="hidden sm:inline">Yangilash</span>
             </button>
 
-            <div className="hidden h-9 w-px bg-slate-200 sm:block" />
+            <div className="hidden h-7 w-px bg-slate-200 sm:block" />
 
-            <div className="flex items-center gap-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#142746] text-white">
-                <CircleUserRound size={20} />
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2E416B] text-white">
+                <CircleUserRound size={19} />
               </div>
+
               <div className="hidden sm:block">
-                <p className="text-xs font-bold text-slate-800">
+                <p className="text-xs font-bold text-[#2E416B]">
                   Administrator
                 </p>
-                <p className="text-[10px] text-slate-400">Boshqaruv</p>
+                <p className="text-[10px] text-slate-400">Boshqaruv tizimi</p>
               </div>
             </div>
           </div>
         </header>
 
-        <main className="mx-auto max-w-[1500px] space-y-7 p-4 sm:p-7">
+        {/* MAIN */}
+        <main className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-7">
           {pageError && (
-            <div className="flex items-center gap-3 rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-700">
-              <AlertCircle size={19} />
-              {pageError}
+            <div className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              <AlertCircle size={18} className="mt-0.5 shrink-0" />
+              <span>{pageError}</span>
             </div>
           )}
 
           {/* DASHBOARD */}
           {activePage === "dashboard" && (
             <>
-              <div className="relative overflow-hidden rounded-2xl bg-[#142746] p-6 text-white shadow-lg sm:p-8">
-                <div className="relative z-10 max-w-2xl">
-                  <p className="text-[10px] font-bold tracking-[3px] text-blue-200">
+              <div className="flex flex-col justify-between gap-5 rounded-2xl bg-[#2E416B] p-6 text-white sm:flex-row sm:items-center sm:p-8">
+                <div className="max-w-xl">
+                  <p className="text-[11px] font-semibold tracking-[2px] text-white/65">
                     WINTER OLYMPIAD 2026
                   </p>
-                  <h2 className="mt-3 text-2xl font-bold sm:text-3xl">
+                  <h2 className="mt-2 text-2xl font-bold tracking-tight">
                     Boshqaruv markazi
                   </h2>
-                  <p className="mt-2 max-w-xl text-sm leading-6 text-blue-100/75">
+                  <p className="mt-2 text-sm leading-6 text-white/75">
                     Olimpiada ishtirokchilari, test natijalari va monitoring
-                    jarayonlarini yagona tizimda kuzatib boring.
+                    qaydlarini yagona tizimda kuzatib boring.
                   </p>
-                  <div className="mt-5 flex flex-wrap gap-3">
-                    <button
-                      onClick={() => navigate("students")}
-                      className="rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-[#142746] transition hover:bg-blue-50"
-                    >
-                      O'quvchilarni ko'rish
-                    </button>
-                    <button
-                      onClick={() => navigate("monitoring")}
-                      className="rounded-xl border border-white/25 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/10"
-                    >
-                      Monitoring
-                    </button>
-                  </div>
                 </div>
-                <div className="pointer-events-none absolute -right-8 -top-20 h-72 w-72 rounded-full border-[35px] border-white/5" />
-                <div className="pointer-events-none absolute -bottom-32 right-36 h-64 w-64 rounded-full border-[25px] border-white/5" />
-                <ChartNoAxesColumnIncreasing
-                  className="absolute bottom-7 right-8 hidden text-white/10 sm:block"
-                  size={130}
-                />
+
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    onClick={() => navigate("students")}
+                    className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-[#2E416B] transition hover:bg-slate-100"
+                  >
+                    <Users size={15} />
+                    O'quvchilar
+                    <ArrowUpRight size={14} />
+                  </button>
+
+                  <button
+                    onClick={() => navigate("monitoring")}
+                    className="flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
+                  >
+                    <Activity size={15} />
+                    Monitoring
+                  </button>
+                </div>
               </div>
 
-              <SectionTitle
-                title="Umumiy ko'rsatkichlar"
-                description="Olimpiada bo'yicha joriy statistika."
-              />
+              <section>
+                <SectionTitle
+                  title="Umumiy ko'rsatkichlar"
+                  description="Olimpiada bo'yicha joriy statistika."
+                />
 
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <StatCard
-                  title="Jami o'quvchilar"
-                  value={totalStudents}
-                  subtitle="Ro'yxatdan o'tganlar"
-                  icon={Users}
-                  color="blue"
-                />
-                <StatCard
-                  title="Test topshirganlar"
-                  value={completedStudents}
-                  subtitle="Natijasi mavjud o'quvchilar"
-                  icon={CheckCircle2}
-                  color="green"
-                />
-                <StatCard
-                  title="Test topshirmaganlar"
-                  value={notStartedStudents}
-                  subtitle="Hozircha natijasi yo'q"
-                  icon={Clock}
-                  color="amber"
-                />
-                <StatCard
-                  title="Jami test natijalari"
-                  value={totalTests}
-                  subtitle="Saqlangan test urinishlari"
-                  icon={Trophy}
-                  color="navy"
-                />
-              </div>
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  <StatCard
+                    title="Jami o'quvchilar"
+                    value={totalStudents}
+                    subtitle="Ro'yxatdan o'tganlar"
+                    icon={Users}
+                  />
+                  <StatCard
+                    title="Test topshirganlar"
+                    value={completedStudents}
+                    subtitle="Natijasi mavjud"
+                    icon={CheckCircle2}
+                    variant="success"
+                  />
+                  <StatCard
+                    title="Testda (jarayonda)"
+                    value={inProgressStudents}
+                    subtitle="Testni boshlagan, yakunlamagan"
+                    icon={Activity}
+                  />
+                  <StatCard
+                    title="Ro'yxatdan o'tgan"
+                    value={registeredOnlyStudents}
+                    subtitle="Testni hali boshlamagan"
+                    icon={Clock}
+                    variant="warning"
+                  />
+                </div>
+              </section>
 
               <div className="grid gap-5 xl:grid-cols-2">
-                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <section className="rounded-2xl border border-slate-200 bg-white p-6">
                   <SectionTitle
                     title="Ishtirok ko'rsatkichi"
-                    description="Ro'yxatdan o'tganlar orasida test topshirganlar ulushi."
+                    description="Test topshirgan o'quvchilar ulushi."
                   />
 
-                  <div className="flex items-end justify-between">
-                    <p className="text-5xl font-bold tracking-tight text-slate-900">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="text-4xl font-bold tracking-tight text-[#2E416B]">
                       {participationRate}
-                      <span className="text-2xl text-slate-400">%</span>
+                      <span className="ml-0.5 text-xl text-slate-400">%</span>
                     </p>
-                    <p className="text-sm text-slate-500">
+                    <p className="text-xs font-semibold text-slate-500">
                       {completedStudents} / {totalStudents} nafar
                     </p>
                   </div>
 
-                  <div className="mt-5 h-3 overflow-hidden rounded-full bg-slate-100">
+                  <div className="mt-5 h-2.5 overflow-hidden rounded-full bg-slate-100">
                     <div
-                      className="h-full rounded-full bg-blue-600 transition-all duration-700"
+                      className="h-full rounded-full bg-[#2E416B] transition-all duration-500"
                       style={{ width: `${participationRate}%` }}
                     />
                   </div>
 
-                  <div className="mt-4 flex justify-between text-xs text-slate-500">
-                    <span>Test topshirgan</span>
-                    <span>{notStartedStudents} nafar hali topshirmagan</span>
+                  <div className="mt-3.5 flex flex-wrap justify-between gap-2 text-xs text-slate-500">
+                    <span>Topshirgan: {completedStudents}</span>
+                    <span>Testda: {inProgressStudents}</span>
+                    <span>Boshlamagan: {registeredOnlyStudents}</span>
                   </div>
                 </section>
 
-                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <section className="rounded-2xl border border-slate-200 bg-white p-6">
                   <SectionTitle
-                    title="Test natijalari"
-                    description="Barcha saqlangan test natijalarining yig'indisi."
+                    title="Umumiy test natijasi"
+                    description="Barcha javoblar kesimida o'rtacha ko'rsatkich."
                   />
 
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-5xl font-bold text-slate-900">
-                        {averageScore}%
-                      </p>
-                      <p className="mt-1 text-xs text-slate-400">
-                        To'g'ri javoblar ulushi
-                      </p>
-                    </div>
-                    <div className="rounded-2xl bg-blue-50 p-4 text-blue-700">
-                      <Trophy size={30} />
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-4xl font-bold tracking-tight text-[#2E416B]">
+                      {averageScore}%
+                    </p>
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#2E416B]/[0.08] text-[#2E416B]">
+                      <Trophy size={24} />
                     </div>
                   </div>
 
-                  <div className="mt-5 grid grid-cols-3 gap-2">
-                    <div className="rounded-xl bg-emerald-50 p-3">
-                      <p className="text-xl font-bold text-emerald-700">
+                  <div className="mt-5 grid grid-cols-3 gap-2.5">
+                    <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3">
+                      <p className="text-lg font-bold text-emerald-700">
                         {totalCorrect}
                       </p>
-                      <p className="mt-1 text-[11px] text-emerald-700">
+                      <p className="text-[11px] font-medium text-emerald-700">
                         To'g'ri
                       </p>
                     </div>
-                    <div className="rounded-xl bg-red-50 p-3">
-                      <p className="text-xl font-bold text-red-700">
+
+                    <div className="rounded-xl border border-red-100 bg-red-50/70 p-3">
+                      <p className="text-lg font-bold text-red-700">
                         {totalWrong}
                       </p>
-                      <p className="mt-1 text-[11px] text-red-700">Noto'g'ri</p>
+                      <p className="text-[11px] font-medium text-red-700">
+                        Noto'g'ri
+                      </p>
                     </div>
-                    <div className="rounded-xl bg-slate-100 p-3">
-                      <p className="text-xl font-bold text-slate-700">
+
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <p className="text-lg font-bold text-slate-700">
                         {totalUnanswered}
                       </p>
-                      <p className="mt-1 text-[11px] text-slate-500">
+                      <p className="text-[11px] font-medium text-slate-500">
                         Javobsiz
                       </p>
                     </div>
@@ -1001,47 +1152,56 @@ export default function AdminPanel() {
                 </section>
               </div>
 
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <section className="rounded-2xl border border-slate-200 bg-white p-6">
                 <SectionTitle
                   title="Sinflar kesimida ishtirok"
-                  description="Olimpiada guruhlari bo'yicha ishtirokchilar statistikasi."
+                  description="Olimpiada guruhlari bo'yicha faollik."
                 />
 
-                <div className="grid gap-5 lg:grid-cols-3">
+                <div className="grid gap-4 lg:grid-cols-3">
                   {groupStatistics.map((group) => (
                     <div
                       key={group.name}
-                      className="rounded-xl border border-slate-100 bg-slate-50/70 p-4"
+                      className="rounded-xl border border-slate-200 bg-slate-50/50 p-5"
                     >
-                      <div className="flex items-center gap-2">
-                        <GraduationCap size={19} className="text-blue-700" />
-                        <p className="text-sm font-bold text-slate-800">
-                          {group.name}
-                        </p>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#2E416B]/[0.08] text-[#2E416B]">
+                            <GraduationCap size={18} />
+                          </div>
+                          <p className="text-sm font-bold text-[#2E416B]">
+                            {group.name}
+                          </p>
+                        </div>
+
+                        <span className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-[#2E416B] ring-1 ring-slate-200">
+                          {group.total} nafar
+                        </span>
                       </div>
 
-                      <p className="mt-4 text-3xl font-bold text-slate-900">
+                      <p className="mt-4 text-2xl font-bold text-[#2E416B]">
                         {group.percentage}%
                       </p>
 
-                      <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200">
+                      <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-slate-200">
                         <div
-                          className="h-full rounded-full bg-blue-600"
+                          className="h-full rounded-full bg-[#2E416B] transition-all"
                           style={{ width: `${group.percentage}%` }}
                         />
                       </div>
 
-                      <div className="mt-3 flex justify-between text-xs text-slate-500">
-                        <span>{group.completed} qatnashgan</span>
-                        <span>{group.total} jami</span>
+                      <div className="mt-3 flex flex-wrap justify-between gap-1 text-xs text-slate-500">
+                        <span>{group.completed} topshirgan</span>
+                        <span>{group.inProgress} testda</span>
+                        <span>{group.registeredOnly} boshlamagan</span>
                       </div>
                     </div>
                   ))}
                 </div>
               </section>
 
-              <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <div className="border-b border-slate-100 p-5">
+              <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <div className="border-b border-slate-100 p-6">
                   <SectionTitle
                     title="Fanlar bo'yicha natijalar"
                     description="Fanlar kesimida testlar va to'g'ri javoblar ulushi."
@@ -1053,26 +1213,30 @@ export default function AdminPanel() {
                     <table className="w-full text-left">
                       <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                         <tr>
-                          <th className="px-5 py-4">Fan</th>
-                          <th className="px-5 py-4">Testlar</th>
-                          <th className="px-5 py-4">To'g'ri javob</th>
-                          <th className="px-5 py-4">Natija</th>
+                          <th className="px-6 py-3.5">Fan</th>
+                          <th className="px-6 py-3.5">Testlar</th>
+                          <th className="px-6 py-3.5">To'g'ri javob</th>
+                          <th className="px-6 py-3.5">Natija</th>
                         </tr>
                       </thead>
+
                       <tbody className="divide-y divide-slate-100">
                         {subjectStatistics.map((subject) => (
-                          <tr key={subject.name}>
-                            <td className="px-5 py-4 text-sm font-semibold">
+                          <tr
+                            key={subject.name}
+                            className="transition hover:bg-slate-50"
+                          >
+                            <td className="px-6 py-4 text-sm font-semibold text-[#2E416B]">
                               {subject.name}
                             </td>
-                            <td className="px-5 py-4 text-sm text-slate-500">
+                            <td className="px-6 py-4 text-sm text-slate-600">
                               {subject.tests}
                             </td>
-                            <td className="px-5 py-4 text-sm text-slate-500">
+                            <td className="px-6 py-4 text-sm text-slate-600">
                               {subject.correct} / {subject.questions}
                             </td>
-                            <td className="px-5 py-4">
-                              <span className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700">
+                            <td className="px-6 py-4">
+                              <span className="rounded-lg bg-[#2E416B]/[0.08] px-2.5 py-1 text-xs font-bold text-[#2E416B]">
                                 {subject.percentage}%
                               </span>
                             </td>
@@ -1082,62 +1246,68 @@ export default function AdminPanel() {
                     </table>
                   </div>
                 ) : (
-                  <p className="p-8 text-center text-sm text-slate-400">
-                    Hozircha fanlar bo'yicha natijalar yo'q.
-                  </p>
+                  <EmptyState
+                    icon={BookOpen}
+                    title="Fanlar bo'yicha natijalar yo'q"
+                    description="Test natijalari saqlangandan so'ng statistika shu yerda ko'rinadi."
+                  />
                 )}
               </section>
 
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <section className="rounded-2xl border border-slate-200 bg-white p-6">
                 <SectionTitle
                   title="So'nggi monitoring hodisalari"
                   description="Brauzer sahifasi va oynasi holatidagi o'zgarishlar."
                   action={
                     <button
                       onClick={() => navigate("monitoring")}
-                      className="text-xs font-bold text-blue-700 hover:underline"
+                      className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#2E416B] transition hover:bg-[#2E416B]/[0.06]"
                     >
                       Barchasini ko'rish
+                      <ChevronRight size={15} />
                     </button>
                   }
                 />
 
                 {monitoringError ? (
-                  <p className="rounded-xl bg-red-50 p-4 text-sm text-red-600">
+                  <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
                     {monitoringError}
-                  </p>
+                  </div>
                 ) : monitoringEvents.length ? (
                   <div className="space-y-2">
                     {monitoringEvents.slice(0, 5).map((event) => (
                       <div
                         key={event.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-3"
                       >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-slate-800">
-                            {event.student?.full_name || "Noma'lum o'quvchi"}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-400">
-                            {getEventName(event.event_type)} ·{" "}
-                            {formatDate(event.created_at)}
-                          </p>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#2E416B] ring-1 ring-slate-200">
+                            <Activity size={16} />
+                          </div>
+
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-[#2E416B]">
+                              {event.student?.full_name || "Noma'lum o'quvchi"}
+                            </p>
+                            <p className="text-xs text-slate-400">
+                              {getEventName(event.event_type)} ·{" "}
+                              {formatDate(event.created_at)}
+                            </p>
+                          </div>
                         </div>
-                        <span className="text-xs text-slate-500">
+
+                        <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-slate-500 ring-1 ring-slate-200">
                           {formatDuration(event.at_seconds)}
                         </span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="py-6 text-center text-sm text-slate-400">
-                    Monitoring qaydlari mavjud emas.
-                  </p>
+                  <EmptyState
+                    icon={Activity}
+                    title="Monitoring qaydlari mavjud emas"
+                  />
                 )}
-                <p className="mt-4 text-xs leading-5 text-slate-400">
-                  Monitoring qaydlari brauzer holati o'zgarganini bildiradi;
-                  ular o'z-o'zidan qoidabuzarlik yoki AI ishlatilganini
-                  isbotlamaydi.
-                </p>
               </section>
             </>
           )}
@@ -1150,7 +1320,7 @@ export default function AdminPanel() {
                 description={`${filteredStudents.length} nafar o'quvchi ko'rsatilmoqda.`}
               />
 
-              <div className="mb-5 grid gap-3 sm:grid-cols-3">
+              <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <StatCard
                   title="Jami"
                   value={totalStudents}
@@ -1158,140 +1328,145 @@ export default function AdminPanel() {
                   icon={Users}
                 />
                 <StatCard
-                  title="Test topshirgan"
+                  title="Topshirgan"
                   value={completedStudents}
                   subtitle="Natijasi bor"
                   icon={CheckCircle2}
-                  color="green"
+                  variant="success"
                 />
                 <StatCard
-                  title="Test topshirmagan"
-                  value={notStartedStudents}
-                  subtitle="Natijasi yo'q"
+                  title="Testda"
+                  value={inProgressStudents}
+                  subtitle="Jarayonda"
+                  icon={Activity}
+                />
+                <StatCard
+                  title="Ro'yxatdan o'tgan"
+                  value={registeredOnlyStudents}
+                  subtitle="Testni boshlamagan"
                   icon={Clock}
-                  color="amber"
+                  variant="warning"
                 />
               </div>
 
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
                 <div className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row">
                   <div className="relative flex-1">
                     <Search
-                      size={18}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                      size={17}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
                     />
                     <input
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="Ism, telefon yoki sinf bo'yicha qidirish..."
-                      className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm outline-none focus:border-blue-500 focus:bg-white"
+                      className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#2E416B] focus:bg-white"
                     />
                   </div>
 
                   <div className="flex flex-wrap gap-2">
-                    <select
-                      value={gradeFilter}
-                      onChange={(e) => setGradeFilter(e.target.value)}
-                      className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500"
-                    >
-                      <option value="all">Barcha sinflar</option>
-                      {Array.from({ length: 11 }, (_, i) => i + 1).map(
-                        (grade) => (
-                          <option key={grade} value={String(grade)}>
-                            {grade}-sinf
-                          </option>
-                        ),
-                      )}
-                    </select>
+                    <div className="relative flex-1 sm:flex-none">
+                      <Filter
+                        size={14}
+                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                      />
+                      <select
+                        value={gradeFilter}
+                        onChange={(e) => setGradeFilter(e.target.value)}
+                        className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-white pl-8 pr-8 text-sm font-medium text-slate-700 outline-none transition focus:border-[#2E416B] sm:w-auto"
+                      >
+                        <option value="all">Barcha sinflar</option>
+                        {Array.from({ length: 11 }, (_, i) => i + 1).map(
+                          (grade) => (
+                            <option key={grade} value={String(grade)}>
+                              {grade}-sinf
+                            </option>
+                          ),
+                        )}
+                      </select>
+                    </div>
 
                     <select
                       value={testFilter}
                       onChange={(e) => setTestFilter(e.target.value)}
-                      className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500"
+                      className="h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 outline-none transition focus:border-[#2E416B] sm:flex-none"
                     >
                       <option value="all">Barcha holatlar</option>
-                      <option value="completed">Test topshirgan</option>
-                      <option value="pending">Test topshirmagan</option>
+                      <option value="completed">Topshirgan</option>
+                      <option value="in_progress">Testda (jarayonda)</option>
+                      <option value="registered">Faqat ro'yxatdan o'tgan</option>
                     </select>
                   </div>
                 </div>
 
                 {loading ? (
-                  <div className="flex flex-col items-center py-20 text-slate-400">
-                    <LoaderCircle
-                      size={30}
-                      className="animate-spin text-blue-600"
-                    />
-                    <p className="mt-3 text-sm">Yuklanmoqda...</p>
-                  </div>
+                  <LoadingState text="O'quvchilar yuklanmoqda..." />
                 ) : filteredStudents.length === 0 ? (
-                  <div className="py-16 text-center text-sm text-slate-400">
-                    O'quvchilar topilmadi.
-                  </div>
+                  <EmptyState
+                    icon={Users}
+                    title="O'quvchilar topilmadi"
+                    description="Qidiruv yoki filtr shartlarini o'zgartirib ko'ring."
+                  />
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left">
                       <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                         <tr>
-                          <th className="px-5 py-4">№</th>
-                          <th className="px-5 py-4">O'quvchi</th>
-                          <th className="px-5 py-4">Sinf</th>
-                          <th className="px-5 py-4">Telefon</th>
-                          <th className="px-5 py-4">Testlar</th>
-                          <th className="px-5 py-4">Holat</th>
-                          <th className="px-5 py-4">Ro'yxatdan o'tgan</th>
-                          <th className="px-5 py-4"></th>
+                          <th className="px-5 py-3.5">№</th>
+                          <th className="px-5 py-3.5">O'quvchi</th>
+                          <th className="px-5 py-3.5">Sinf</th>
+                          <th className="px-5 py-3.5">Telefon</th>
+                          <th className="px-5 py-3.5">Testlar</th>
+                          <th className="px-5 py-3.5">Holat</th>
+                          <th className="px-5 py-3.5">Sana</th>
+                          <th className="px-5 py-3.5" />
                         </tr>
                       </thead>
+
                       <tbody className="divide-y divide-slate-100">
                         {filteredStudents.map((student, index) => {
-                          const hasResult =
-                            (student.test_results || []).length > 0;
+                          const status = studentStatuses.get(student.id);
 
                           return (
                             <tr
                               key={student.id}
                               onClick={() => openStudent(student.id)}
-                              className="cursor-pointer transition hover:bg-blue-50/50"
+                              className="cursor-pointer transition hover:bg-[#2E416B]/[0.03]"
                             >
-                              <td className="px-5 py-4 text-xs text-slate-400">
+                              <td className="px-5 py-3.5 text-xs font-medium text-slate-400">
                                 {index + 1}
                               </td>
-                              <td className="px-5 py-4">
+                              <td className="px-5 py-3.5">
                                 <div className="flex items-center gap-3">
-                                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#2E416B]/[0.08] text-[#2E416B]">
                                     <UserRound size={17} />
                                   </div>
-                                  <span className="whitespace-nowrap text-sm font-semibold text-slate-800">
+                                  <span className="whitespace-nowrap text-sm font-semibold text-[#2E416B]">
                                     {student.full_name}
                                   </span>
                                 </div>
                               </td>
-                              <td className="px-5 py-4 text-sm text-slate-600">
+                              <td className="px-5 py-3.5 text-sm text-slate-600">
                                 {student.grade}-sinf
                               </td>
-                              <td className="px-5 py-4 text-sm text-slate-500">
+                              <td className="px-5 py-3.5 text-sm text-slate-500">
                                 {student.phone || "—"}
                               </td>
-                              <td className="px-5 py-4 text-sm text-slate-600">
+                              <td className="px-5 py-3.5 text-sm font-semibold text-slate-700">
                                 {student.test_results?.length || 0}
                               </td>
-                              <td className="px-5 py-4">
+                              <td className="px-5 py-3.5">
                                 <span
-                                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${
-                                    hasResult
-                                      ? "bg-emerald-50 text-emerald-700"
-                                      : "bg-amber-50 text-amber-700"
-                                  }`}
+                                  className={`whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${status.className}`}
                                 >
-                                  {hasResult ? "Topshirgan" : "Kutilmoqda"}
+                                  {status.label}
                                 </span>
                               </td>
-                              <td className="whitespace-nowrap px-5 py-4 text-xs text-slate-500">
+                              <td className="whitespace-nowrap px-5 py-3.5 text-xs text-slate-500">
                                 {formatDate(student.created_at)}
                               </td>
-                              <td className="px-5 py-4 text-blue-700">
-                                <ChevronRight size={18} />
+                              <td className="px-5 py-3.5 text-[#2E416B]/60">
+                                <ChevronRight size={17} />
                               </td>
                             </tr>
                           );
@@ -1313,7 +1488,8 @@ export default function AdminPanel() {
               />
 
               {monitoringError && (
-                <div className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-600">
+                <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                  <AlertCircle size={18} />
                   {monitoringError}
                 </div>
               )}
@@ -1330,23 +1506,29 @@ export default function AdminPanel() {
                   value={hiddenTabCount}
                   subtitle="Tab hidden qaydlari"
                   icon={Eye}
-                  color="amber"
+                  variant="warning"
                 />
                 <StatCard
                   title="Oyna fokusdan chiqishi"
                   value={blurCount}
                   subtitle="Window blur qaydlari"
                   icon={Monitor}
-                  color="blue"
                 />
               </div>
 
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <div className="border-b border-slate-100 p-5">
-                  <h3 className="font-bold text-slate-900">Hodisalar tarixi</h3>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Oxirgi 500 tagacha monitoring hodisasi.
-                  </p>
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5">
+                  <div>
+                    <h3 className="font-bold text-[#2E416B]">
+                      Hodisalar tarixi
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-400">
+                      Oxirgi 500 tagacha monitoring hodisasi.
+                    </p>
+                  </div>
+                  <span className="rounded-lg bg-[#2E416B]/[0.08] px-3 py-1.5 text-xs font-bold text-[#2E416B]">
+                    {monitoringEvents.length} ta qayd
+                  </span>
                 </div>
 
                 {monitoringEvents.length ? (
@@ -1354,35 +1536,39 @@ export default function AdminPanel() {
                     <table className="w-full text-left">
                       <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                         <tr>
-                          <th className="px-5 py-4">O'quvchi</th>
-                          <th className="px-5 py-4">Sinf</th>
-                          <th className="px-5 py-4">Hodisa</th>
-                          <th className="px-5 py-4">Test vaqti</th>
-                          <th className="px-5 py-4">Sana</th>
+                          <th className="px-5 py-3.5">O'quvchi</th>
+                          <th className="px-5 py-3.5">Sinf</th>
+                          <th className="px-5 py-3.5">Hodisa</th>
+                          <th className="px-5 py-3.5">Test vaqti</th>
+                          <th className="px-5 py-3.5">Sana</th>
                         </tr>
                       </thead>
+
                       <tbody className="divide-y divide-slate-100">
                         {monitoringEvents.map((event) => (
-                          <tr key={event.id} className="hover:bg-slate-50">
-                            <td className="px-5 py-4 text-sm font-semibold">
+                          <tr
+                            key={event.id}
+                            className="transition hover:bg-slate-50"
+                          >
+                            <td className="px-5 py-3.5 text-sm font-semibold text-[#2E416B]">
                               {event.student?.full_name || "Noma'lum"}
                             </td>
-                            <td className="px-5 py-4 text-sm text-slate-500">
+                            <td className="px-5 py-3.5 text-sm text-slate-500">
                               {event.student?.grade
                                 ? `${event.student.grade}-sinf`
                                 : "—"}
                             </td>
-                            <td className="px-5 py-4">
+                            <td className="px-5 py-3.5">
                               <span
-                                className={`whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${eventBadge(event.event_type)}`}
+                                className={`whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${eventBadge(event.event_type)}`}
                               >
                                 {getEventName(event.event_type)}
                               </span>
                             </td>
-                            <td className="px-5 py-4 text-xs text-slate-500">
+                            <td className="px-5 py-3.5 text-xs text-slate-500">
                               {formatDuration(event.at_seconds)}
                             </td>
-                            <td className="whitespace-nowrap px-5 py-4 text-xs text-slate-500">
+                            <td className="whitespace-nowrap px-5 py-3.5 text-xs text-slate-500">
                               {formatDate(event.created_at)}
                             </td>
                           </tr>
@@ -1391,20 +1577,18 @@ export default function AdminPanel() {
                     </table>
                   </div>
                 ) : (
-                  <div className="py-16 text-center">
-                    <Activity size={32} className="mx-auto text-slate-300" />
-                    <p className="mt-3 text-sm font-semibold text-slate-600">
-                      Monitoring qaydlari mavjud emas.
-                    </p>
-                  </div>
+                  <EmptyState
+                    icon={Activity}
+                    title="Monitoring qaydlari mavjud emas"
+                  />
                 )}
               </div>
 
-              <div className="mt-4 rounded-xl border border-amber-100 bg-amber-50 p-4 text-xs leading-6 text-amber-800">
+              <p className="mt-4 rounded-xl border border-slate-200 bg-white p-4 text-xs leading-5 text-slate-500">
                 Eslatma: ushbu qaydlar faqat brauzer sahifasi yoki oynasi holati
-                o'zgarganini bildiradi. Ular qoidabuzarlik yoki sun'iy
-                intellektdan foydalanilganining mustaqil isboti emas.
-              </div>
+                o'zgarganini bildiradi. Ular qoidabuzarlikning mustaqil isboti
+                emas.
+              </p>
             </section>
           )}
 
@@ -1428,59 +1612,64 @@ export default function AdminPanel() {
                   value={totalCorrect}
                   subtitle="Barcha testlar bo'yicha"
                   icon={CheckCircle2}
-                  color="green"
+                  variant="success"
                 />
                 <StatCard
                   title="Noto'g'ri javoblar"
                   value={totalWrong}
                   subtitle="Barcha testlar bo'yicha"
                   icon={XCircle}
-                  color="amber"
+                  variant="danger"
                 />
                 <StatCard
                   title="O'rtacha natija"
                   value={`${averageScore}%`}
                   subtitle="To'g'ri javoblar ulushi"
                   icon={Trophy}
-                  color="navy"
                 />
               </div>
 
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
                 <div className="border-b border-slate-100 p-5">
-                  <h3 className="font-bold text-slate-900">
+                  <h3 className="font-bold text-[#2E416B]">
                     Fanlar kesimida natijalar
                   </h3>
                 </div>
+
                 {subjectStatistics.length ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left">
-                      <thead className="bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
+                      <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                         <tr>
-                          <th className="px-5 py-4">Fan</th>
-                          <th className="px-5 py-4">Testlar soni</th>
-                          <th className="px-5 py-4">To'g'ri javoblar</th>
-                          <th className="px-5 py-4">Savollar</th>
-                          <th className="px-5 py-4">Foiz</th>
+                          <th className="px-5 py-3.5">Fan</th>
+                          <th className="px-5 py-3.5">Testlar soni</th>
+                          <th className="px-5 py-3.5">To'g'ri javoblar</th>
+                          <th className="px-5 py-3.5">Savollar</th>
+                          <th className="px-5 py-3.5">Foiz</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {subjectStatistics.map((subject) => (
-                          <tr key={subject.name}>
-                            <td className="px-5 py-4 text-sm font-semibold">
+                          <tr
+                            key={subject.name}
+                            className="transition hover:bg-slate-50"
+                          >
+                            <td className="px-5 py-3.5 text-sm font-semibold text-[#2E416B]">
                               {subject.name}
                             </td>
-                            <td className="px-5 py-4 text-sm text-slate-500">
+                            <td className="px-5 py-3.5 text-sm text-slate-600">
                               {subject.tests}
                             </td>
-                            <td className="px-5 py-4 text-sm text-slate-500">
+                            <td className="px-5 py-3.5 text-sm text-slate-600">
                               {subject.correct}
                             </td>
-                            <td className="px-5 py-4 text-sm text-slate-500">
+                            <td className="px-5 py-3.5 text-sm text-slate-600">
                               {subject.questions}
                             </td>
-                            <td className="px-5 py-4 text-sm font-bold text-blue-700">
-                              {subject.percentage}%
+                            <td className="px-5 py-3.5">
+                              <span className="rounded-lg bg-[#2E416B]/[0.08] px-2.5 py-1 text-xs font-bold text-[#2E416B]">
+                                {subject.percentage}%
+                              </span>
                             </td>
                           </tr>
                         ))}
@@ -1488,129 +1677,173 @@ export default function AdminPanel() {
                     </table>
                   </div>
                 ) : (
-                  <p className="p-10 text-center text-sm text-slate-400">
-                    Hozircha natijalar mavjud emas.
-                  </p>
+                  <EmptyState
+                    icon={Trophy}
+                    title="Hozircha natijalar mavjud emas"
+                  />
                 )}
               </div>
 
-              <div className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white">
                 <div className="border-b border-slate-100 p-5">
-                  <h3 className="font-bold text-slate-900">
+                  <h3 className="font-bold text-[#2E416B]">
                     O'quvchilar natijalari
                   </h3>
-                  <p className="mt-1 text-xs text-slate-400">
+                  <p className="mt-0.5 text-xs text-slate-400">
                     Batafsil natijalarni ko'rish uchun o'quvchini tanlang.
                   </p>
                 </div>
+
                 <div className="divide-y divide-slate-100">
-                  {students
-                    .filter((s) => (s.test_results || []).length > 0)
-                    .map((student) => (
-                      <button
-                        key={student.id}
-                        onClick={() => openStudent(student.id)}
-                        className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-slate-50"
-                      >
-                        <div>
-                          <p className="text-sm font-semibold text-slate-800">
-                            {student.full_name}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-400">
-                            {student.grade}-sinf · {student.test_results.length}{" "}
-                            ta test
-                          </p>
-                        </div>
-                        <ChevronRight size={18} className="text-slate-400" />
-                      </button>
-                    ))}
+                  {students.filter((s) => (s.test_results || []).length > 0)
+                    .length ? (
+                    students
+                      .filter((s) => (s.test_results || []).length > 0)
+                      .map((student) => (
+                        <button
+                          key={student.id}
+                          onClick={() => openStudent(student.id)}
+                          className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-[#2E416B]/[0.03]"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#2E416B]/[0.08] text-[#2E416B]">
+                              <UserRound size={17} />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-[#2E416B]">
+                                {student.full_name}
+                              </p>
+                              <p className="text-xs text-slate-400">
+                                {student.grade}-sinf ·{" "}
+                                {student.test_results.length} ta test
+                              </p>
+                            </div>
+                          </div>
+
+                          <ChevronRight
+                            size={17}
+                            className="shrink-0 text-slate-400"
+                          />
+                        </button>
+                      ))
+                  ) : (
+                    <EmptyState
+                      icon={ClipboardList}
+                      title="Test topshirgan o'quvchilar yo'q"
+                    />
+                  )}
                 </div>
               </div>
             </section>
           )}
 
-          <footer className="border-t border-slate-200 pt-5 text-center text-[11px] text-slate-400">
-            WINTER OLYMPIAD 2026 · Administrator boshqaruv tizimi
+          {/* FOOTER */}
+          <footer className="border-t border-slate-200 pt-5 text-center">
+            <p className="text-[11px] font-semibold tracking-[1.5px] text-slate-400">
+              WINTER OLYMPIAD 2026
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-400">
+              Administrator boshqaruv tizimi
+            </p>
           </footer>
         </main>
       </div>
 
       {/* STUDENT DETAIL MODAL */}
       {(detailLoading || selectedStudent || detailError) && (
-        <div className="fixed inset-0 z-[70] overflow-y-auto bg-slate-950/55 p-3 backdrop-blur-sm sm:p-6">
-          <div className="mx-auto my-4 max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white p-4 sm:p-5">
+        <div
+          className="fixed inset-0 z-[70] overflow-y-auto bg-[#2E416B]/50 p-3 backdrop-blur-[2px] sm:p-6"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) closeStudent();
+          }}
+        >
+          <div className="mx-auto my-4 max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-5 py-4">
               <div className="flex items-center gap-3">
-                <div className="rounded-xl bg-blue-50 p-2.5 text-blue-700">
-                  <UserRound size={21} />
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2E416B]/[0.08] text-[#2E416B]">
+                  <UserRound size={19} />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900">O'quvchi profili</h3>
+                  <h3 className="font-bold text-[#2E416B]">O'quvchi profili</h3>
                   <p className="text-xs text-slate-400">Batafsil ma'lumotlar</p>
                 </div>
               </div>
 
               <button
-                onClick={() => {
-                  setSelectedStudent(null);
-                  setDetailError("");
-                }}
-                className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-100"
+                onClick={closeStudent}
+                className="rounded-xl border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-100 hover:text-[#2E416B]"
+                aria-label="Yopish"
               >
-                <X size={19} />
+                <X size={18} />
               </button>
             </div>
 
             {detailLoading ? (
-              <div className="flex flex-col items-center py-24 text-slate-400">
-                <LoaderCircle
-                  size={32}
-                  className="animate-spin text-blue-600"
-                />
-                <p className="mt-3 text-sm">Ma'lumotlar yuklanmoqda...</p>
-              </div>
+              <LoadingState text="Ma'lumotlar yuklanmoqda..." />
             ) : detailError ? (
               <div className="p-10 text-center">
-                <AlertCircle size={32} className="mx-auto text-red-500" />
-                <p className="mt-3 text-sm text-red-600">{detailError}</p>
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600">
+                  <AlertCircle size={24} />
+                </div>
+                <p className="mt-3 text-sm font-semibold text-red-700">
+                  {detailError}
+                </p>
+                <button
+                  onClick={closeStudent}
+                  className="mt-5 rounded-xl bg-[#2E416B] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#243457]"
+                >
+                  Yopish
+                </button>
               </div>
             ) : (
               selectedStudent && (
-                <div className="space-y-6 p-4 sm:p-6">
-                  <section className="rounded-2xl border border-slate-200 p-5">
-                    <div className="flex flex-wrap items-center gap-4">
-                      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#142746] text-white">
-                        <GraduationCap size={27} />
-                      </div>
-                      <div>
-                        <h4 className="text-lg font-bold text-slate-900">
-                          {selectedStudent.full_name}
-                        </h4>
-                        <p className="mt-1 text-sm text-slate-500">
-                          {selectedStudent.grade}-sinf o'quvchisi
-                        </p>
+                <div className="space-y-6 p-5 sm:p-6">
+                  <section className="overflow-hidden rounded-2xl border border-slate-200">
+                    <div className="bg-[#2E416B] p-5 text-white">
+                      <div className="flex flex-wrap items-center gap-4">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/15">
+                          <GraduationCap size={24} />
+                        </div>
+                        <div>
+                          <h4 className="text-lg font-bold">
+                            {selectedStudent.full_name}
+                          </h4>
+                          <p className="text-sm text-white/75">
+                            {selectedStudent.grade}-sinf o'quvchisi
+                          </p>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="mt-6 grid gap-5 sm:grid-cols-2">
+                    <div className="grid gap-5 p-5 sm:grid-cols-2">
                       <div>
-                        <p className="text-xs text-slate-400">Telefon raqami</p>
-                        <p className="mt-1 flex items-center gap-2 text-sm font-semibold">
-                          <Phone size={15} className="text-slate-400" />
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          Telefon raqami
+                        </p>
+                        <p className="mt-1.5 flex items-center gap-2 text-sm font-semibold text-[#2E416B]">
+                          <Phone size={15} className="text-[#2E416B]/70" />
                           {selectedStudent.phone || "—"}
                         </p>
                       </div>
+
                       <div>
-                        <p className="text-xs text-slate-400">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                           Ro'yxatdan o'tgan
                         </p>
-                        <p className="mt-1 text-sm font-semibold">
+                        <p className="mt-1.5 flex items-center gap-2 text-sm font-semibold text-[#2E416B]">
+                          <CalendarDays
+                            size={15}
+                            className="text-[#2E416B]/70"
+                          />
                           {formatDate(selectedStudent.created_at)}
                         </p>
                       </div>
+
                       <div className="sm:col-span-2">
-                        <p className="text-xs text-slate-400">O'quvchi ID</p>
-                        <p className="mt-1 break-all font-mono text-xs text-slate-500">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          O'quvchi ID
+                        </p>
+                        <p className="mt-1.5 break-all rounded-xl bg-slate-50 p-3 font-mono text-xs text-slate-600">
                           {selectedStudent.id}
                         </p>
                       </div>
@@ -1619,11 +1852,11 @@ export default function AdminPanel() {
 
                   <section className="rounded-2xl border border-slate-200 p-5">
                     <div className="mb-4 flex items-center gap-3">
-                      <div className="rounded-xl bg-amber-50 p-3 text-amber-700">
-                        <Activity size={21} />
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                        <Activity size={19} />
                       </div>
                       <div>
-                        <h4 className="font-bold text-slate-900">
+                        <h4 className="font-bold text-[#2E416B]">
                           Test monitoringi
                         </h4>
                         <p className="text-xs text-slate-400">
@@ -1638,41 +1871,37 @@ export default function AdminPanel() {
                         {selectedStudent.monitoring_events.map((event) => (
                           <div
                             key={event.id}
-                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 px-4 py-3"
                           >
                             <div>
-                              <p className="text-sm font-semibold">
+                              <p className="text-sm font-semibold text-[#2E416B]">
                                 {getEventName(event.event_type)}
                               </p>
-                              <p className="mt-1 text-xs text-slate-400">
+                              <p className="text-xs text-slate-400">
                                 {formatDate(event.created_at)}
                               </p>
                             </div>
-                            <span className="text-xs text-slate-500">
+                            <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-slate-500 ring-1 ring-slate-200">
                               {formatDuration(event.at_seconds)}
                             </span>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <p className="rounded-xl bg-slate-50 p-5 text-center text-sm text-slate-400">
-                        Monitoring qaydlari mavjud emas.
-                      </p>
+                      <EmptyState
+                        icon={Activity}
+                        title="Monitoring qaydlari mavjud emas"
+                      />
                     )}
-
-                    <p className="mt-3 text-xs leading-5 text-slate-400">
-                      Ushbu qaydlar brauzer holati o'zgarishlarini bildiradi,
-                      qoidabuzarlikning mustaqil isboti emas.
-                    </p>
                   </section>
 
                   <section>
                     <div className="mb-4 flex items-center gap-3">
-                      <div className="rounded-xl bg-blue-50 p-3 text-blue-700">
-                        <Trophy size={21} />
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2E416B]/[0.08] text-[#2E416B]">
+                        <Trophy size={19} />
                       </div>
                       <div>
-                        <h4 className="font-bold text-slate-900">
+                        <h4 className="font-bold text-[#2E416B]">
                           Test natijalari
                         </h4>
                         <p className="text-xs text-slate-400">
@@ -1686,63 +1915,67 @@ export default function AdminPanel() {
                         {selectedStudent.test_results.map((result) => (
                           <div
                             key={result.id}
-                            className="overflow-hidden rounded-2xl border border-slate-200"
+                            className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
                           >
-                            <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-4 py-3.5">
                               <div>
-                                <p className="font-bold">
+                                <p className="font-bold text-[#2E416B]">
                                   {result.subjects?.name || "Fan"}
                                 </p>
-                                <p className="mt-1 text-xs text-slate-400">
+                                <p className="text-xs text-slate-400">
                                   {formatDate(result.created_at)}
                                 </p>
                               </div>
-                              <span className="rounded-lg bg-blue-100 px-3 py-1.5 text-xs font-bold text-blue-700">
+
+                              <span className="rounded-lg bg-[#2E416B] px-3 py-1.5 text-xs font-bold text-white">
                                 {result.correct_answers}/
                                 {result.total_questions}
                               </span>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-2 p-4 sm:grid-cols-4">
-                              <div className="rounded-xl bg-emerald-50 p-3">
+                            <div className="grid grid-cols-2 gap-2.5 p-4 sm:grid-cols-4">
+                              <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3">
                                 <CheckCircle2
-                                  size={18}
+                                  size={17}
                                   className="text-emerald-700"
                                 />
-                                <p className="mt-2 text-xl font-bold text-emerald-700">
+                                <p className="mt-1.5 text-lg font-bold text-emerald-700">
                                   {result.correct_answers}
                                 </p>
-                                <p className="text-xs text-emerald-700">
+                                <p className="text-[11px] font-medium text-emerald-700">
                                   To'g'ri
                                 </p>
                               </div>
-                              <div className="rounded-xl bg-red-50 p-3">
-                                <XCircle size={18} className="text-red-700" />
-                                <p className="mt-2 text-xl font-bold text-red-700">
+
+                              <div className="rounded-xl border border-red-100 bg-red-50 p-3">
+                                <XCircle size={17} className="text-red-700" />
+                                <p className="mt-1.5 text-lg font-bold text-red-700">
                                   {result.wrong_answers}
                                 </p>
-                                <p className="text-xs text-red-700">
+                                <p className="text-[11px] font-medium text-red-700">
                                   Noto'g'ri
                                 </p>
                               </div>
-                              <div className="rounded-xl bg-slate-100 p-3">
+
+                              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                                 <MinusCircle
-                                  size={18}
+                                  size={17}
                                   className="text-slate-600"
                                 />
-                                <p className="mt-2 text-xl font-bold text-slate-700">
+                                <p className="mt-1.5 text-lg font-bold text-slate-700">
                                   {result.unanswered}
                                 </p>
-                                <p className="text-xs text-slate-600">
+                                <p className="text-[11px] font-medium text-slate-600">
                                   Javobsiz
                                 </p>
                               </div>
-                              <div className="rounded-xl bg-blue-50 p-3">
-                                <Clock size={18} className="text-blue-700" />
-                                <p className="mt-2 text-sm font-bold text-blue-700">
+
+                              <div className="rounded-xl border border-[#2E416B]/15 bg-[#2E416B]/[0.05] p-3">
+                                <Clock size={17} className="text-[#2E416B]" />
+                                <p className="mt-1.5 text-sm font-bold text-[#2E416B]">
                                   {formatDuration(result.duration_seconds)}
                                 </p>
-                                <p className="text-xs text-blue-700">
+                                <p className="text-[11px] font-medium text-[#2E416B]/75">
                                   Sarflangan vaqt
                                 </p>
                               </div>
@@ -1750,7 +1983,7 @@ export default function AdminPanel() {
 
                             {result.test_answers?.length > 0 && (
                               <details className="border-t border-slate-100">
-                                <summary className="cursor-pointer px-4 py-4 text-sm font-semibold text-blue-700 hover:bg-slate-50">
+                                <summary className="cursor-pointer px-4 py-3.5 text-sm font-semibold text-[#2E416B] transition hover:bg-slate-50">
                                   Savollar va javoblarni ko'rish (
                                   {result.test_answers.length})
                                 </summary>
@@ -1768,23 +2001,24 @@ export default function AdminPanel() {
                                       >
                                         <div className="flex items-start justify-between gap-3">
                                           <div className="min-w-0 flex-1">
-                                            <p className="mb-2 text-xs font-bold text-slate-400">
+                                            <p className="mb-1.5 text-[10px] font-bold tracking-wider text-slate-400">
                                               {answer.question_number}-SAVOL
                                             </p>
-                                            <div className="overflow-x-auto text-sm font-semibold leading-7">
+                                            <div className="overflow-x-auto text-sm font-semibold leading-7 text-slate-800">
                                               <MathText
                                                 text={answer.question_text}
                                               />
                                             </div>
                                           </div>
+
                                           {answer.is_correct ? (
                                             <CheckCircle2
-                                              size={19}
+                                              size={18}
                                               className="shrink-0 text-emerald-600"
                                             />
                                           ) : (
                                             <XCircle
-                                              size={19}
+                                              size={18}
                                               className="shrink-0 text-red-500"
                                             />
                                           )}
@@ -1802,7 +2036,7 @@ export default function AdminPanel() {
                                               return (
                                                 <div
                                                   key={index}
-                                                  className={`rounded-lg border p-3 text-xs ${
+                                                  className={`rounded-xl border px-3 py-2.5 text-xs leading-6 ${
                                                     correct
                                                       ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                                                       : selected
@@ -1826,8 +2060,9 @@ export default function AdminPanel() {
                                               );
                                             },
                                           )}
+
                                           {answer.selected_answer === null && (
-                                            <p className="text-xs text-slate-400">
+                                            <p className="rounded-lg bg-slate-50 p-2.5 text-xs text-slate-400">
                                               Javob berilmagan.
                                             </p>
                                           )}
@@ -1843,10 +2078,10 @@ export default function AdminPanel() {
                     ) : (
                       <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center">
                         <BookOpen
-                          size={30}
+                          size={28}
                           className="mx-auto text-slate-300"
                         />
-                        <p className="mt-3 text-sm font-semibold text-slate-600">
+                        <p className="mt-2.5 text-sm font-semibold text-slate-600">
                           Test natijalari mavjud emas.
                         </p>
                       </div>

@@ -1,6 +1,11 @@
 const supabase = require("../config/supabase");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
+const bcrypt = require("bcryptjs");
+
+// ==========================================
+// ADMIN LOGIN
+// ==========================================
 
 // ==========================================
 // ADMIN LOGIN
@@ -8,24 +13,34 @@ const crypto = require("crypto");
 
 const adminLogin = (req, res) => {
   try {
-    const { password } = req.body;
+    const { password } = req.body || {};
     const adminPassword = process.env.ADMIN_PASSWORD;
 
-    if (!password || !adminPassword) {
+    // Xavfsiz diagnostika: parolning o'zi chiqarilmaydi
+    console.log("--------------------------------");
+    console.log("ADMIN LOGIN DIAGNOSTIKA");
+    console.log("ADMIN_PASSWORD mavjud:", Boolean(adminPassword));
+    console.log("ADMIN_PASSWORD uzunligi:", adminPassword?.length || 0);
+    console.log("Kiritilgan parol uzunligi:", String(password || "").length);
+    console.log("--------------------------------");
+
+    if (typeof password !== "string" || !adminPassword) {
       return res.status(400).json({
         success: false,
         message: "Parol kiritilmagan yoki admin sozlamasi mavjud emas!",
       });
     }
 
-    const inputBuffer = Buffer.from(String(password));
-    const adminBuffer = Buffer.from(String(adminPassword));
+    const inputBuffer = Buffer.from(password, "utf8");
+    const adminBuffer = Buffer.from(adminPassword, "utf8");
 
     const isValid =
       inputBuffer.length === adminBuffer.length &&
       crypto.timingSafeEqual(inputBuffer, adminBuffer);
 
     if (!isValid) {
+      console.log("ADMIN LOGIN: Parol mos kelmadi!");
+
       return res.status(401).json({
         success: false,
         message: "Admin paroli noto'g'ri!",
@@ -40,13 +55,19 @@ const adminLogin = (req, res) => {
       expiresIn: "8h",
     });
 
-    return res.json({ success: true, token });
+    console.log("ADMIN LOGIN: Muvaffaqiyatli!");
+
+    return res.json({
+      success: true,
+      token,
+      message: "Admin tizimiga muvaffaqiyatli kirildi!",
+    });
   } catch (error) {
     console.error("ADMIN LOGIN ERROR:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Tizimga kirishda xatolik!",
+      message: "Tizimga kirishda server xatoligi!",
     });
   }
 };
@@ -114,8 +135,6 @@ const getStudents = async (req, res) => {
         const expiresAt = new Date(session.expires_at).getTime();
 
         if (session.status === "submitted") {
-          // Natija jadvalida natija bo'lmasa, ma'lumotlar
-          // nomuvofiqligini ko'rsatish uchun expired deb olamiz.
           testStatus = "expired";
         } else if (
           session.status === "expired" ||
@@ -223,6 +242,7 @@ const getStudentDetails = async (req, res) => {
         .in("id", subjectIds);
 
       if (error) throw error;
+
       subjects = data || [];
     }
 
@@ -250,6 +270,7 @@ const getStudentDetails = async (req, res) => {
         .order("question_number", { ascending: true });
 
       if (error) throw error;
+
       answers = data || [];
     }
 
@@ -259,13 +280,13 @@ const getStudentDetails = async (req, res) => {
       .from("test_monitoring_events")
       .select(
         `
-          id,
-          result_id,
-          student_id,
-          event_type,
-          at_seconds,
-          created_at
-        `,
+        id,
+        result_id,
+        student_id,
+        event_type,
+        at_seconds,
+        created_at
+      `,
       )
       .eq("student_id", String(id))
       .order("created_at", { ascending: false });
@@ -334,6 +355,76 @@ const getStudentDetails = async (req, res) => {
 };
 
 // ==========================================
+// O'QUVCHI PAROLINI YANGILASH
+// ==========================================
+
+const resetStudentPassword = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { newPassword } = req.body;
+
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "O'quvchi ID ko'rsatilmagan!",
+      });
+    }
+
+    if (
+      typeof newPassword !== "string" ||
+      newPassword.length < 8 ||
+      newPassword.length > 72
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Yangi parol 8–72 ta belgidan iborat bo'lishi kerak!",
+      });
+    }
+
+    // O'quvchini tekshirish
+    const { data: student, error: studentError } = await supabase
+      .from("students")
+      .select("id, full_name")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (studentError) throw studentError;
+
+    if (!student) {
+      return res.status(404).json({
+        success: false,
+        message: "O'quvchi topilmadi!",
+      });
+    }
+
+    // Yangi parolni xeshlash
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+
+    // Bazada parol xeshini yangilash
+    const { error: updateError } = await supabase
+      .from("students")
+      .update({
+        password_hash: passwordHash,
+      })
+      .eq("id", id);
+
+    if (updateError) throw updateError;
+
+    return res.json({
+      success: true,
+      message: "O'quvchi paroli muvaffaqiyatli yangilandi!",
+    });
+  } catch (error) {
+    console.error("RESET STUDENT PASSWORD ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Parolni yangilashda server xatoligi!",
+    });
+  }
+};
+
+// ==========================================
 // BARCHA MONITORING HODISALARI
 // ==========================================
 
@@ -369,6 +460,7 @@ const getMonitoringEvents = async (req, res) => {
         .in("id", studentIds);
 
       if (studentsError) throw studentsError;
+
       students = data || [];
     }
 
@@ -405,4 +497,5 @@ module.exports = {
   getStudents,
   getStudentDetails,
   getMonitoringEvents,
+  resetStudentPassword,
 };
